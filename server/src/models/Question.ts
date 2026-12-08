@@ -6,28 +6,35 @@ export interface IOption {
 }
 
 export interface IQuestion extends Document {
+  externalId?: string | number;
   text: string;
   options: IOption[];
-  correctAnswer: number; // 0-3 for MCQs, or numerical value
+  correctAnswer: number; // 0-3 for single MCQ, or numerical value for NAT
+  correctOptions?: number[]; // For MSQ (multiple correct)
+  tolerance?: number; // Numerical tolerance
   type: "single" | "multiple" | "numerical" | "assertion_reason";
-  subject: "Physics" | "Chemistry" | "Mathematics" | "Biology";
+  subject: string;
   chapter: string;
   topic: string;
   difficulty: "Easy" | "Medium" | "Hard";
-  exam: "JEE_MAIN" | "JEE_ADV" | "NEET" | "BOARDS";
+  exam: string; // JEE_MAIN, JEE_ADV, NEET, GATE_CS, GATE_EC, GATE_EE, GATE_ME, BITSAT, BOARDS
   year?: number;
   shift?: string;
+  marks?: number;
+  negativeMarks?: number;
   solution: string;
   hints?: string[];
   tags: string[];
-  status: "active" | "pending" | "flagged";
+  status: "active" | "pending" | "flagged" | "rejected";
   uploadedBy?: string;
+  uploadedByName?: string;
   createdAt: Date;
   updatedAt: Date;
 }
 
 const QuestionSchema = new Schema<IQuestion>(
   {
+    externalId: { type: Schema.Types.Mixed, index: true },
     text: { type: String, required: true },
     options: [
       {
@@ -36,6 +43,8 @@ const QuestionSchema = new Schema<IQuestion>(
       },
     ],
     correctAnswer: { type: Number, required: true },
+    correctOptions: [{ type: Number }],
+    tolerance: { type: Number, default: 0.01 },
     type: {
       type: String,
       enum: ["single", "multiple", "numerical", "assertion_reason"],
@@ -43,7 +52,6 @@ const QuestionSchema = new Schema<IQuestion>(
     },
     subject: {
       type: String,
-      enum: ["Physics", "Chemistry", "Mathematics", "Biology"],
       required: true,
       index: true,
     },
@@ -57,29 +65,30 @@ const QuestionSchema = new Schema<IQuestion>(
     },
     exam: {
       type: String,
-      enum: ["JEE_MAIN", "JEE_ADV", "NEET", "BOARDS"],
       required: true,
       index: true,
     },
     year: { type: Number, index: true },
     shift: { type: String },
+    marks: { type: Number, default: 4 },
+    negativeMarks: { type: Number, default: 1 },
     solution: { type: String, required: true },
     hints: [{ type: String }],
     tags: [{ type: String, index: true }],
     status: {
       type: String,
-      enum: ["active", "pending", "flagged"],
+      enum: ["active", "pending", "flagged", "rejected"],
       default: "active",
       index: true,
     },
     uploadedBy: { type: String },
+    uploadedByName: { type: String },
   },
   {
     timestamps: true,
   }
 );
 
-// Compound indexes for high-speed querying
 QuestionSchema.index({ subject: 1, chapter: 1, difficulty: 1 });
 QuestionSchema.index({ exam: 1, year: -1 });
 

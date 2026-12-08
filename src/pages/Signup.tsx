@@ -8,6 +8,9 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  GraduationCap,
+  BookOpen,
+  Users,
 } from "lucide-react";
 import { useUser } from "../context/UserContext";
 
@@ -19,7 +22,7 @@ const Signup = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"student" | "teacher" | "parent" | "admin">("student");
+  const [role, setRole] = useState<"student" | "teacher" | "parent">("student");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -54,7 +57,6 @@ const Signup = () => {
       setLoading(true);
       await signupWithEmail(email, password, name, role);
       if (role === "teacher") navigate("/teacher");
-      else if (role === "admin") navigate("/admin");
       else if (role === "parent") navigate("/parent");
       else navigate("/app");
     } catch (err: any) {
@@ -115,16 +117,16 @@ const Signup = () => {
       >
         <div className="text-center mb-8">
           <Link to="/" className="inline-flex items-center gap-2.5 mb-4 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand to-amber-400 flex items-center justify-center text-white font-black text-xl shadow-lg shadow-brand/20 group-hover:scale-105 transition-transform">
-              E
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand to-amber-400 flex items-center justify-center text-white font-black text-base shadow-lg shadow-brand/20 group-hover:scale-105 transition-transform">
+              EA
             </div>
             <span className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Edu<span className="text-brand">AI</span>
+              Entrance <span className="text-brand">Arena</span>
             </span>
           </Link>
           <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">Create Account</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1.5 text-sm">
-            Join thousands of JEE & NEET aspirants today
+            Join aspirants mastering GATE, JEE &amp; NEET inside Entrance Arena
           </p>
         </div>
 
@@ -147,28 +149,30 @@ const Signup = () => {
             <label className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">
               Select Your Role
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 gap-2.5">
               {[
-                { id: "student", label: "Student", icon: "🎓" },
-                { id: "teacher", label: "Teacher", icon: "👨‍🏫" },
-                { id: "parent", label: "Parent", icon: "👨‍👩‍👧" },
-                { id: "admin", label: "Admin", icon: "🛡️" },
+                { id: "student", label: "Student", Icon: GraduationCap },
+                { id: "teacher", label: "Teacher", Icon: BookOpen },
+                { id: "parent", label: "Parent", Icon: Users },
               ].map((r) => (
                 <button
                   key={r.id}
                   type="button"
-                  onClick={() => setRole(r.id as any)}
-                  className={`py-2 px-1 rounded-xl text-xs font-bold transition-all border flex flex-col items-center gap-1 ${
+                  onClick={() => setRole(r.id as "student" | "teacher" | "parent")}
+                  className={`py-2.5 px-2 rounded-xl text-xs font-bold transition-all border flex flex-col items-center gap-1.5 ${
                     role === r.id
                       ? "bg-brand/10 border-brand text-brand shadow-sm"
                       : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
                   }`}
                 >
-                  <span className="text-base">{r.icon}</span>
+                  <r.Icon size={18} />
                   <span>{r.label}</span>
                 </button>
               ))}
             </div>
+            <p className="text-[11px] text-slate-400 ml-1">
+              Institute Admin accounts are provisioned via invite.
+            </p>
           </div>
 
           <div className="space-y-2">

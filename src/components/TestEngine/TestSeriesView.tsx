@@ -249,6 +249,57 @@ const testSeriesDetails: Record<string, SeriesInfo> = {
         chapters: []
       }
     ]
+  },
+  "4": {
+    id: "4",
+    title: "GATE CS 2026 Full Pattern CBT Series",
+    subtitle: "MCQ + MSQ + NAT with GATE Scientific Calculator",
+    price: 0,
+    originalPrice: 1999,
+    coinsPrice: 0,
+    rating: 4.9,
+    reviewsCount: "3,410",
+    image: "https://images.unsplash.com/photo-1518770660439-4636190af475?q=80&w=800&auto=format&fit=crop",
+    students: "18k+",
+    exam: "GATE CS",
+    description: "Designed for GATE Computer Science & IT aspirants. Includes official MCQ, MSQ (Multiple Select), and NAT (Numerical Answer Type) questions across Algorithms, OS, DBMS, CN, TOC, COA, Digital Logic, and Engineering Math with built-in scientific calculator.",
+    features: [
+      "Official GATE MCQ, MSQ & NAT formats",
+      "Built-in GATE Scientific Calculator",
+      "Automated Mistake Notebook & Leitner Spaced Repetition",
+      "Confidence calibration & time-per-question breakdown"
+    ],
+    syllabus: {
+      Physics: ["Digital Logic & Switching Theory", "Computer Organization & Pipelining"],
+      Chemistry: ["Operating Systems & Virtual Memory", "DBMS, B+ Trees & Normalization", "Computer Networks & Subnetting"],
+      Mathematics: ["Algorithms & Data Structures", "Theory of Computation & Compilers", "Linear Algebra & General Aptitude"]
+    },
+    tests: [
+      {
+        id: "ts-4-gate-algo",
+        name: "GATE CS: Algorithms & Data Structures Drill",
+        duration: 45,
+        questionCount: 10,
+        subjects: ["Algorithms", "Data Structures"],
+        chapters: []
+      },
+      {
+        id: "ts-4-gate-sys",
+        name: "GATE CS: OS, DBMS & Networks Core Test",
+        duration: 60,
+        questionCount: 12,
+        subjects: ["Operating Systems", "DBMS", "Computer Networks"],
+        chapters: []
+      },
+      {
+        id: "ts-4-gate-full",
+        name: "GATE CS 2026 Full Length CBT Mock",
+        duration: 180,
+        questionCount: 20,
+        subjects: ["Algorithms", "Operating Systems", "DBMS", "Computer Networks", "Engineering Mathematics", "General Aptitude"],
+        chapters: []
+      }
+    ]
   }
 };
 
@@ -454,7 +505,7 @@ const TestSeriesView: React.FC<TestSeriesViewProps> = ({
               className={`px-6 py-3.5 text-sm font-bold border-b-2 transition-all relative ${
                 activeTab === "overview"
                   ? "border-brand text-brand"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
               }`}
             >
               Overview & Syllabus
@@ -464,7 +515,7 @@ const TestSeriesView: React.FC<TestSeriesViewProps> = ({
               className={`px-6 py-3.5 text-sm font-bold border-b-2 transition-all relative flex items-center gap-2 ${
                 activeTab === "tests"
                   ? "border-brand text-brand"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
               }`}
             >
               Mock Tests
@@ -775,7 +826,7 @@ const TestSeriesView: React.FC<TestSeriesViewProps> = ({
                           >
                             <div className="absolute top-0 right-0 w-48 h-48 bg-white/5 rounded-full blur-2xl translate-x-12 -translate-y-12" />
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-black tracking-widest text-white/70">MARKS PREP</span>
+                              <span className="text-xs font-black tracking-widest text-white/70">ENTRANCE ARENA</span>
                               <div className="w-10 h-7 bg-amber-400/20 border border-amber-400/40 rounded-md flex items-center justify-center overflow-hidden">
                                 <div className="w-4 h-full bg-amber-400/30 border-r border-amber-400/20" />
                               </div>
@@ -813,7 +864,7 @@ const TestSeriesView: React.FC<TestSeriesViewProps> = ({
                             </div>
                             <div className="flex items-center justify-between text-[8px] text-white/40">
                               <span>This is a simulated secure transaction card.</span>
-                              <span className="font-bold">MARKS</span>
+                              <span className="font-bold">ENTRANCE ARENA</span>
                             </div>
                           </div>
                         </motion.div>

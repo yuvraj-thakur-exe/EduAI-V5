@@ -121,7 +121,7 @@ const ClassTestList: React.FC<ClassTestListProps> = ({
           if (matchingReport) {
             status = "Attempted";
             score = matchingReport.score;
-            totalMarks = matchingReport.total || (test.questionCount * 4);
+            totalMarks = test.totalMarks || (test.questionCount * 4);
           } else if (isOverdue) {
             isMissed = true;
           }
@@ -149,7 +149,7 @@ const ClassTestList: React.FC<ClassTestListProps> = ({
         setClassTests(finalTests);
       } catch (err: any) {
         setError(err);
-        if (err?.message?.includes("Missing or insufficient permissions") || err?.message?.includes("error")) {
+        if (err?.message?.includes("Missing or insufficient permissions")) {
           setTriggerError(() => {
             throw err;
           });

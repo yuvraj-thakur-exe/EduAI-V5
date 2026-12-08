@@ -460,7 +460,7 @@ const Scratchpad: React.FC<ScratchpadProps> = ({ onClose, inline = false }) => {
 
           {mode ==="highlighter" && (
             <>
-              <div className="w-px h-6 bg-white/10 dark:bg-slate-900/10 mx-1 shrink-0" />
+              <div className="w-px h-6 bg-slate-200/70 dark:bg-white/10 mx-1 shrink-0" />
               <div className="flex items-center gap-1.5 bg-white/60 dark:bg-slate-900/60 border border-slate-900/5 dark:border-white/5 px-2 py-1.5 rounded-xl shrink-0 mx-1">
                 {OPACITIES.map((o) => (
                   <button
@@ -479,7 +479,7 @@ const Scratchpad: React.FC<ScratchpadProps> = ({ onClose, inline = false }) => {
             </>
           )}
 
-          <div className="w-px h-6 bg-white/10 dark:bg-slate-900/10 mx-1 shrink-0" />
+          <div className="w-px h-6 bg-slate-200/70 dark:bg-white/10 mx-1 shrink-0" />
 
           <button
             onClick={(e) => {
@@ -492,7 +492,7 @@ const Scratchpad: React.FC<ScratchpadProps> = ({ onClose, inline = false }) => {
             <Eraser size={16} />
           </button>
 
-          <div className="w-px h-6 bg-white/10 dark:bg-slate-900/10 mx-1 shrink-0" />
+          <div className="w-px h-6 bg-slate-200/70 dark:bg-white/10 mx-1 shrink-0" />
 
           <button
             onClick={(e) => {
@@ -538,7 +538,7 @@ const Scratchpad: React.FC<ScratchpadProps> = ({ onClose, inline = false }) => {
             <Trash2 size={16} />
           </button>
 
-          <div className="w-px h-6 bg-white/10 dark:bg-slate-900/10 mx-1 shrink-0" />
+          <div className="w-px h-6 bg-slate-200/70 dark:bg-white/10 mx-1 shrink-0" />
 
           <button
             onClick={(e) => {

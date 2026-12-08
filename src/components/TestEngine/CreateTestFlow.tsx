@@ -161,7 +161,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
           placeholder="e.g. Physics Mechanics Practice"
           value={testName}
           onChange={(e) => setTestName(e.target.value)}
-          className="w-full p-5 bg-white/5 dark:bg-slate-900/50 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-2xl text-lg font-bold text-slate-900 dark:text-white focus:border-brand/60 focus:bg-slate-50/80 dark:focus:bg-slate-800/80 outline-none transition-all shadow-inner group-hover:border-slate-900/20 dark:hover:border-white/20"
+          className="w-full p-5 bg-slate-100/80 dark:bg-slate-800/60 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-2xl text-lg font-bold text-slate-900 dark:text-white focus:border-brand/60 focus:bg-slate-50/80 dark:focus:bg-slate-800/80 outline-none transition-all shadow-inner group-hover:border-slate-900/20 dark:hover:border-white/20"
         />
       </div>
 
@@ -183,7 +183,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
             >
               <div className="flex items-center gap-5">
                 <div
-                  className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-colors shadow-inner ${selectedExam === exam ?"bg-gradient-to-br from-brand to-blue-600 text-slate-900 dark:text-white" :"bg-white/5 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5"}`}
+                  className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-colors shadow-inner ${selectedExam === exam ?"bg-gradient-to-br from-brand to-blue-600 text-slate-900 dark:text-white" :"bg-slate-100/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5"}`}
                 >
                   <Zap
                     size={24}
@@ -235,7 +235,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
           >
             <div className="flex items-center gap-5">
               <div
-                className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-colors shadow-inner ${selectedSubjects.includes(type) ?"bg-gradient-to-br from-brand to-blue-600 text-slate-900 dark:text-white" :"bg-white/5 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5"}`}
+                className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-colors shadow-inner ${selectedSubjects.includes(type) ?"bg-gradient-to-br from-brand to-blue-600 text-slate-900 dark:text-white" :"bg-slate-100/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5"}`}
               >
                 <Icon
                   size={24}
@@ -272,7 +272,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
         </p>
       </div>
 
-      <div className="flex items-center justify-between p-5 bg-white/5 dark:bg-slate-900/50 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-2xl shadow-inner mb-6">
+      <div className="flex items-center justify-between p-5 bg-slate-100/80 dark:bg-slate-800/60 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-2xl shadow-inner mb-6">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 bg-orange-500/10 rounded-xl flex items-center justify-center text-orange-500 shadow-inner">
             <Info size={20} />
@@ -300,7 +300,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
         {selectedSubjects.map((subject) => (
           <div
             key={subject}
-            className="bg-white/40 dark:bg-slate-900/40 backdrop-blur-md rounded-3xl border border-slate-900/10 dark:border-white/10 overflow-hidden shadow-xl"
+            className="bg-slate-50/90 dark:bg-slate-800/50 backdrop-blur-md rounded-3xl border border-slate-900/10 dark:border-white/10 overflow-hidden shadow-xl"
           >
             <div
               onClick={() =>
@@ -454,7 +454,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
                 className={`flex-1 py-4 rounded-2xl text-sm font-bold border transition-all shadow-md ${
                   questionSource === source
                     ?"bg-gradient-to-b from-brand to-blue-600 border-brand text-slate-900 dark:text-white shadow-brand/20"
-                    :"bg-white/5 dark:bg-slate-900/50 border-slate-900/5 dark:border-white/5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:border-slate-900/20 dark:hover:border-white/20 hover:bg-slate-50/80 dark:hover:bg-slate-800/80"
+                    :"bg-slate-100/80 dark:bg-slate-800/60 border-slate-900/5 dark:border-white/5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:border-slate-900/20 dark:hover:border-white/20 hover:bg-slate-50/80 dark:hover:bg-slate-800/80"
                 }`}
               >
                 {source}
@@ -464,7 +464,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
         </div>
 
         {/* Count */}
-        <div className="space-y-4 p-5 bg-white/5 dark:bg-slate-900/50 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-3xl shadow-inner">
+        <div className="space-y-4 p-5 bg-slate-100/80 dark:bg-slate-800/60 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-3xl shadow-inner">
           <div className="flex justify-between items-center">
             <label className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">
               Questions per Subject
@@ -490,7 +490,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
         </div>
 
         {/* Duration */}
-        <div className="space-y-4 p-5 bg-white/5 dark:bg-slate-900/50 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-3xl shadow-inner">
+        <div className="space-y-4 p-5 bg-slate-100/80 dark:bg-slate-800/60 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-3xl shadow-inner">
           <div className="flex justify-between items-center">
             <label className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">
               Test Duration
@@ -560,7 +560,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
           >
             <div className="flex items-center gap-5">
               <div
-                className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-colors shadow-inner ${yearFilter === filter ?"bg-gradient-to-br from-brand to-blue-600 text-slate-900 dark:text-white" :"bg-white/5 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5"}`}
+                className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-colors shadow-inner ${yearFilter === filter ?"bg-gradient-to-br from-brand to-blue-600 text-slate-900 dark:text-white" :"bg-slate-100/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5"}`}
               >
                 <Calendar
                   size={24}
@@ -588,7 +588,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
             exit={{ opacity: 0, height: 0 }}
             className="overflow-hidden"
           >
-            <div className="mt-4 p-6 bg-white/5 dark:bg-slate-900/50 backdrop-blur-xl rounded-[2rem] border border-slate-900/10 dark:border-white/10 shadow-inner">
+            <div className="mt-4 p-6 bg-slate-100/80 dark:bg-slate-800/60 backdrop-blur-xl rounded-[2rem] border border-slate-900/10 dark:border-white/10 shadow-inner">
               <h3 className="text-[11px] font-black text-brand uppercase tracking-widest mb-4">
                 Select Years
               </h3>
@@ -663,7 +663,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
         </div>
 
         <div className="grid grid-cols-2 gap-4 mb-8">
-          <div className="p-6 bg-white/5 dark:bg-slate-900/50 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-[2rem] flex flex-col items-center justify-center text-center shadow-inner group transition-colors hover:border-slate-900/20 dark:hover:border-white/20">
+          <div className="p-6 bg-slate-100/80 dark:bg-slate-800/60 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-[2rem] flex flex-col items-center justify-center text-center shadow-inner group transition-colors hover:border-slate-900/20 dark:hover:border-white/20">
             <div className="w-12 h-12 rounded-full bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 mb-3 group-hover:text-slate-900 dark:hover:text-white transition-colors shadow-inner">
               <HelpCircle size={24} />
             </div>
@@ -674,7 +674,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
               </span>
             </span>
           </div>
-          <div className="p-6 bg-white/5 dark:bg-slate-900/50 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-[2rem] flex flex-col items-center justify-center text-center shadow-inner group transition-colors hover:border-slate-900/20 dark:hover:border-white/20">
+          <div className="p-6 bg-slate-100/80 dark:bg-slate-800/60 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-[2rem] flex flex-col items-center justify-center text-center shadow-inner group transition-colors hover:border-slate-900/20 dark:hover:border-white/20">
             <div className="w-12 h-12 rounded-full bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 mb-3 group-hover:text-slate-900 dark:hover:text-white transition-colors shadow-inner">
               <Clock size={24} />
             </div>
@@ -687,7 +687,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
           </div>
         </div>
 
-        <div className="p-6 bg-white/5 dark:bg-slate-900/50 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-[2rem] mb-8 shadow-inner relative overflow-hidden">
+        <div className="p-6 bg-slate-100/80 dark:bg-slate-800/60 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 rounded-[2rem] mb-8 shadow-inner relative overflow-hidden">
           <div className="flex justify-between items-center mb-4 relative z-10">
             <h3 className="text-lg font-black text-slate-900 dark:text-white tracking-wide">
               Previous years (
@@ -747,7 +747,7 @@ const CreateTestFlow: React.FC<CreateTestFlowProps> = ({
             return (
               <div
                 key={subject}
-                className="p-6 bg-white/40 dark:bg-slate-900/40 backdrop-blur-md rounded-[2rem] border border-slate-900/10 dark:border-white/10 mb-4 shadow-xl"
+                className="p-6 bg-slate-50/90 dark:bg-slate-800/50 backdrop-blur-md rounded-[2rem] border border-slate-900/10 dark:border-white/10 mb-4 shadow-xl"
               >
                 <div className="flex justify-between items-center mb-5 border-b border-slate-900/5 dark:border-white/5 pb-4">
                   <div className="flex items-center gap-4">

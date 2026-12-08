@@ -18,7 +18,7 @@ const navItems = [
 
 export default function TeacherLayout() {
   return (
-    <RoleShell navItems={navItems} roleLabel="Teacher Portal" accentColor="from-violet-500 to-indigo-600">
+    <RoleShell navItems={navItems} roleLabel="Teacher Portal" accentColor="#8b5cf6">
       <Outlet />
     </RoleShell>
   );

@@ -1,66 +1,88 @@
-import React, { useState, useEffect } from"react";
-import { useLocation, useNavigate } from"react-router-dom";
-import TestsHome from"../components/TestEngine/TestsHome";
-import CreateTestList from"../components/TestEngine/CreateTestList";
-import CreateTestFlow from"../components/TestEngine/CreateTestFlow";
-import TestInterface from"../components/TestEngine/TestInterface";
-import TestReport from"../components/TestEngine/TestReport";
+import React, { useState, useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import TestsHome from "../components/TestEngine/TestsHome";
+import CreateTestList from "../components/TestEngine/CreateTestList";
+import CreateTestFlow from "../components/TestEngine/CreateTestFlow";
+import TestInterface from "../components/TestEngine/TestInterface";
+import TestReport from "../components/TestEngine/TestReport";
 import GroupTestRankBanner from "../components/TestEngine/GroupTestRankBanner";
-import SolutionViewer from"../components/TestEngine/SolutionViewer";
-import PYQHome from"../components/TestEngine/PYQ/PYQHome";
-import PYQDashboard from"../components/TestEngine/PYQ/PYQDashboard";
-import PYQChapterView from"../components/TestEngine/PYQ/PYQChapterView";
-import PYQQuestionViewer from"../components/TestEngine/PYQ/PYQQuestionViewer";
-import PYQExamList from"../components/TestEngine/PYQ/PYQExamList";
-import ClassTestList from"../components/TestEngine/ClassTestList";
-import { CustomTest, PYQPaper } from"../components/TestEngine/types";
-import TestCountdown from"../components/TestEngine/TestCountdown";
+import SolutionViewer from "../components/TestEngine/SolutionViewer";
+import PYQHome from "../components/TestEngine/PYQ/PYQHome";
+import PYQDashboard from "../components/TestEngine/PYQ/PYQDashboard";
+import PYQChapterView from "../components/TestEngine/PYQ/PYQChapterView";
+import PYQQuestionViewer from "../components/TestEngine/PYQ/PYQQuestionViewer";
+import PYQExamList from "../components/TestEngine/PYQ/PYQExamList";
+import ClassTestList from "../components/TestEngine/ClassTestList";
+import { CustomTest, PYQPaper } from "../components/TestEngine/types";
+import TestCountdown from "../components/TestEngine/TestCountdown";
 import ErrorBoundary from "../components/ErrorBoundary";
 import TestSeriesView from "../components/TestEngine/TestSeriesView";
 import { useUser } from "../context/UserContext";
+import { evaluateTestResults, isAnswerProvided } from "../utils/scoring";
+import { apiClient } from "../services/apiClient";
+import { toast } from "sonner";
 
 type ViewState =
-  |"home"
-  |"create-list"
-  |"create-flow"
-  |"test-interface"
-  |"test-report"
-  |"solution-viewer"
-  |"pyq-home"
-  |"pyq-dashboard"
-  |"pyq-chapter-view"
+  | "home"
+  | "create-list"
+  | "create-flow"
+  | "test-interface"
+  | "test-report"
+  | "solution-viewer"
+  | "pyq-home"
+  | "pyq-dashboard"
+  | "pyq-chapter-view"
   | "pyq-question-viewer"
   | "pyq-exam-list"
   | "class-test-list"
   | "test-series-view";
 
+const CUSTOM_TESTS_STORAGE_KEY = "entrancearena_custom_tests";
+
 export default function Tests() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useUser();
-  
+  const { user, saveActivity } = useUser();
+
   const queryParams = new URLSearchParams(location.search);
   const viewParam = queryParams.get("view") as ViewState | null;
 
   const [view, setView] = useState<ViewState>(
-    viewParam || location.state?.initialView || "home",
+    viewParam || location.state?.initialView || "home"
   );
-  const [tests, setTests] = useState<CustomTest[]>([]);
-  const [activeTestData, setActiveTestData] = useState<any>(null);
+  const [tests, setTests] = useState<CustomTest[]>(() => {
+    try {
+      const saved = localStorage.getItem(CUSTOM_TESTS_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [activeTestData, setActiveTestData] = useState<any>(
+    location.state?.explicitTest || null
+  );
   const [testResults, setTestResults] = useState<any>(null);
-  const [selectedExam, setSelectedExam] = useState<"JEE Main" |"NEET" | null>(
-    location.state?.selectedExam || null,
+  const [selectedExam, setSelectedExam] = useState<any>(
+    location.state?.selectedExam || null
   );
   const [selectedSubject, setSelectedSubject] = useState<string | null>(null);
   const [selectedChapter, setSelectedChapter] = useState<string | null>(null);
-  const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(
-    null,
-  );
+  const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null);
   const [pyqPapers, setPyqPapers] = useState<PYQPaper[]>([]);
-  const [showCountdown, setShowCountdown] = useState(false);
+  const [showCountdown, setShowCountdown] = useState(
+    Boolean(location.state?.explicitTest && location.state?.initialView === "test-interface")
+  );
   const [pyqQuestions, setPyqQuestions] = useState<any[]>([]);
   const [pyqActiveIndex, setPyqActiveIndex] = useState<number>(0);
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_TESTS_STORAGE_KEY, JSON.stringify(tests));
+    } catch {
+      // Ignore quota
+    }
+  }, [tests]);
 
   useEffect(() => {
     if (location.state?.initialView) {
@@ -68,7 +90,12 @@ export default function Tests() {
       if (location.state.selectedExam) {
         setSelectedExam(location.state.selectedExam);
       }
-      // Clear the state so it doesn't re-trigger on subsequent renders if not intended
+      if (location.state.explicitTest) {
+        setActiveTestData(location.state.explicitTest);
+        if (location.state.initialView === "test-interface") {
+          setShowCountdown(true);
+        }
+      }
       window.history.replaceState({}, document.title);
     }
   }, [location.state]);
@@ -81,23 +108,22 @@ export default function Tests() {
       currentParams.set("view", view);
     }
     const newSearch = currentParams.toString();
-    navigate({
-      pathname: window.location.pathname,
-      search: newSearch ? `?${newSearch}` : ""
-    }, { replace: true });
+    navigate(
+      {
+        pathname: window.location.pathname,
+        search: newSearch ? `?${newSearch}` : "",
+      },
+      { replace: true }
+    );
   }, [view, navigate]);
 
   useEffect(() => {
     const bottomNav = document.getElementById("bottom-nav");
     if (bottomNav) {
-      if (view ==="home") {
-        bottomNav.style.display ="block";
-      } else {
-        bottomNav.style.display ="none";
-      }
+      bottomNav.style.display = view === "home" ? "block" : "none";
     }
     return () => {
-      if (bottomNav) bottomNav.style.display ="block";
+      if (bottomNav) bottomNav.style.display = "block";
     };
   }, [view]);
 
@@ -105,39 +131,139 @@ export default function Tests() {
     setView("home");
   };
 
-  const handleFinishTest = (results: any) => {
-    setTestResults(results);
-
-    // Calculate stats for saving
-    const attempted = results.questions.filter(
-      (q: any) => results.answers[q.id] !== undefined,
-    ).length;
-    const correct = results.questions.filter(
-      (q: any) => String(results.answers[q.id]) === String(q.correctAnswer),
-    ).length;
-    const incorrect = attempted - correct;
+  const handleFinishTest = async (results: any) => {
     const marksPerQ = activeTestData?._marksPerQ ?? 4;
     const negMarks = activeTestData?._negativeMarks ?? 1;
-    const score = correct * marksPerQ - incorrect * negMarks;
+    const evaluated = evaluateTestResults(
+      results.questions,
+      results.answers,
+      results.markedForReview || [],
+      results.questionTimes || {},
+      marksPerQ,
+      negMarks
+    );
 
-    // Save the report with user info for Firestore sync
+    const enrichedResults = {
+      ...results,
+      evaluated,
+    };
+    setTestResults(enrichedResults);
+
+    // Update saved custom test record
+    if (activeTestData?.id) {
+      setTests((prev) =>
+        prev.map((t) =>
+          t.id === activeTestData.id
+            ? {
+                ...t,
+                status: "Attempted",
+                score: evaluated.score,
+                totalMarks: evaluated.maxScore,
+              }
+            : t
+        )
+      );
+    }
+
+    // Save local + Firestore report
     import("../utils/analysis").then(({ saveTestReport }) => {
-      const userEmail = (window as any).__MARKS_USER_EMAIL || "user@example.com";
-      const userUid = (window as any).__MARKS_USER_UID;
-      saveTestReport({
-        email: userEmail,
-        testId: activeTestData?.id ||"unknown",
-        subject: activeTestData?.subjects?.[0] ||"Mixed",
-        chapter: activeTestData?.chapters?.[0] ||"Mixed",
-        correct,
-        wrong: incorrect,
-        skipped: results.questions.length - attempted,
-        total: results.questions.length,
-        score,
-        timeTaken: results.timeSpent,
-        date: new Date().toISOString(),
-      }, userUid);
+      saveTestReport(
+        {
+          email: user?.email || "student@entrancearena.app",
+          testId: activeTestData?.id || "custom",
+          subject: activeTestData?.subjects?.[0] || "Mixed",
+          chapter: activeTestData?.chapters?.[0] || activeTestData?.name || "Mixed",
+          correct: evaluated.correct,
+          wrong: evaluated.incorrect,
+          skipped: evaluated.unattempted,
+          total: evaluated.totalQuestions,
+          score: evaluated.score,
+          timeTaken: results.timeSpent,
+          date: new Date().toISOString(),
+        },
+        user?.uid
+      );
     });
+
+    // Update user streak/points activity
+    if (user) {
+      saveActivity(
+        evaluated.attempted,
+        evaluated.accuracy,
+        Math.max(1, Math.round((results.timeSpent || 60) / 60)),
+        Math.max(0, evaluated.correct * 10),
+        activeTestData?.chapters?.[0]
+      ).catch(() => {});
+    }
+
+    // Submit to Entrance Arena Express backend (persists attempt, rank/percentile & Mistake Notebook)
+    try {
+      const apiRes = await apiClient.submitAttempt({
+        studentId: user?.uid || "guest",
+        studentName: user?.name || "Student",
+        studentEmail: user?.email,
+        examId: activeTestData?.id || "custom-test",
+        examTitle: activeTestData?.name || "Custom Practice Test",
+        examType: activeTestData?.exam || "JEE_MAIN",
+        totalTimeSpentSeconds: results.timeSpent || 0,
+        responses: results.questions.map((q: any) => {
+          const rawAns = results.answers[q.id];
+          const isMarked = (results.markedForReview || []).includes(q.id);
+          const hasAns = isAnswerProvided(rawAns);
+          const optIdx =
+            q.type === "MCQ" && q.options
+              ? q.options.indexOf(String(rawAns))
+              : undefined;
+
+          return {
+            questionId: String(q.id),
+            questionText: q.text,
+            options: q.options || [],
+            correctAnswer:
+              q.type === "Numerical"
+                ? Number(q.correctAnswer)
+                : q.options
+                  ? Math.max(0, q.options.indexOf(String(q.correctAnswer)))
+                  : q.correctAnswer,
+            correctOptions: q.correctOptions,
+            type: q.type,
+            subject: q.subject,
+            chapter: q.chapter,
+            topic: q.topic,
+            marks: q.points ?? marksPerQ,
+            negativeMarks: q.negativePoints ?? (q.type === "Numerical" || q.type === "MSQ" ? 0 : negMarks),
+            solution: q.explanation,
+            selectedOption: optIdx !== undefined && optIdx >= 0 ? optIdx : undefined,
+            selectedOptions: Array.isArray(rawAns) ? rawAns : undefined,
+            numericalAnswer: q.type === "Numerical" && hasAns ? Number(rawAns) : undefined,
+            confidence: results.confidenceMap?.[q.id],
+            timeSpentSeconds: results.questionTimes?.[q.id] || 0,
+            status:
+              isMarked && hasAns
+                ? "marked_and_answered"
+                : isMarked
+                  ? "marked_review"
+                  : hasAns
+                    ? "answered"
+                    : "unanswered",
+          };
+        }),
+      });
+
+      if (apiRes?.success) {
+        setTestResults((prev: any) => ({
+          ...prev,
+          rank: apiRes.rank,
+          percentile: apiRes.percentile,
+          mistakesLogged: apiRes.mistakesLogged,
+        }));
+        if (apiRes.mistakesLogged > 0) {
+          toast.info(`${apiRes.mistakesLogged} wrong answer(s) auto-logged to your Mistake Notebook.`);
+        }
+      }
+    } catch (err) {
+      console.warn("[Tests] Backend attempt submit skipped:", err);
+    }
 
     if (activeTestData?._isGroupTest && user) {
       import("../services/groupTestsDB").then(({ submitAttempt }) => {
@@ -149,8 +275,8 @@ export default function Tests() {
           examGroupId: activeTestData._examGroupId || user.examGroupId || "",
           answers: results.answers || {},
           markedForReview: results.markedForReview || [],
-          score,
-          totalMarks: activeTestData.totalMarks || results.questions.length * 4,
+          score: evaluated.score,
+          totalMarks: activeTestData.totalMarks || evaluated.maxScore,
           timeTakenSec: results.timeSpent || 0,
         }).catch((e) => console.warn("Failed to record group-test attempt:", e));
       });
@@ -161,7 +287,7 @@ export default function Tests() {
 
   const handleCreateTestFinish = (testData: any) => {
     const newTest: CustomTest = {
-      id: Math.random().toString(36).substr(2, 9),
+      id: Math.random().toString(36).slice(2, 11),
       name: testData.name,
       exam: testData.exam,
       subjects: testData.subjects,
@@ -169,7 +295,7 @@ export default function Tests() {
       questionCount: testData.questionCount,
       duration: testData.duration,
       createdAt: new Date().toISOString(),
-      status:"Not Attempted",
+      status: "Not Attempted",
       yearFilter: testData.yearFilter,
       specificYears: testData.specificYears,
     };
@@ -185,9 +311,9 @@ export default function Tests() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-slate-900">
-      {view ==="home" && (
+      {view === "home" && (
         <TestsHome
-          onBack={() => window.history.back()}
+          onBack={() => navigate("/app")}
           onCreateTest={() => setView("create-list")}
           onViewPYQs={() => setView("pyq-home")}
           onSolveDPPs={() => navigate("/app/dpp")}
@@ -196,10 +322,15 @@ export default function Tests() {
             setView("test-series-view");
           }}
           onViewClassTests={() => setView("class-test-list")}
+          onStartOfficialMock={(examData) => {
+            setActiveTestData(examData);
+            setShowCountdown(true);
+            setView("test-interface");
+          }}
         />
       )}
 
-      {view ==="class-test-list" && (
+      {view === "class-test-list" && (
         <ErrorBoundary>
           <ClassTestList
             onBack={handleBack}
@@ -210,24 +341,23 @@ export default function Tests() {
             }}
             onViewAnalysis={(test) => {
               if (test.status !== "Attempted") {
-                alert("You haven't attempted this test yet. Complete the test first to view analysis.");
+                toast.info("Complete this test first to view analysis.");
                 return;
               }
-              // Use stored test data if available
               const storedResults = (test as any)._storedResults;
               if (storedResults) {
                 setTestResults(storedResults);
                 setActiveTestData(test);
                 setView("test-report");
               } else {
-                alert("Test results not found. Please retake the test.");
+                toast.error("Test results not found. Please retake the test.");
               }
             }}
           />
         </ErrorBoundary>
       )}
 
-      {view ==="create-list" && (
+      {view === "create-list" && (
         <CreateTestList
           tests={tests}
           onBack={handleBack}
@@ -239,7 +369,7 @@ export default function Tests() {
           }}
           onViewAnalysis={(test) => {
             if (test.status !== "Attempted") {
-              alert("You haven't attempted this test yet. Complete the test first to view analysis.");
+              toast.info("Complete this test first to view analysis.");
               return;
             }
             const storedResults = (test as any)._storedResults;
@@ -248,29 +378,29 @@ export default function Tests() {
               setActiveTestData(test);
               setView("test-report");
             } else {
-              alert("Test results not found. Please retake the test.");
+              navigate("/app/analysis");
             }
           }}
         />
       )}
 
-      {view ==="create-flow" && (
+      {view === "create-flow" && (
         <CreateTestFlow
           onBack={() => setView("create-list")}
           onFinish={handleCreateTestFinish}
         />
       )}
 
-      {view ==="test-interface" && activeTestData && (
+      {view === "test-interface" && activeTestData && (
         <TestInterface
           testData={activeTestData}
           onSubmit={handleFinishTest}
-          onExit={() => setView("create-list")}
+          onExit={() => setView(activeTestData?.id?.startsWith("exam-") ? "home" : "create-list")}
           isCountdownActive={showCountdown}
         />
       )}
 
-      {view ==="test-report" && testResults && (
+      {view === "test-report" && testResults && (
         <>
           {activeTestData?._isGroupTest && (
             <GroupTestRankBanner testId={activeTestData._groupTestId} studentId={user?.uid} />
@@ -283,11 +413,12 @@ export default function Tests() {
               } else if (activeTestData?.id?.startsWith("ts-")) {
                 setView("test-series-view");
               } else {
-                setView("create-list");
+                setView("home");
               }
             }}
             onViewSolutions={() => setView("solution-viewer")}
             onViewAnalysis={() => navigate("/app/analysis")}
+            onViewMistakes={() => navigate("/app/mistakes")}
             onReattempt={() => {
               setShowCountdown(true);
               setView("test-interface");
@@ -296,7 +427,7 @@ export default function Tests() {
         </>
       )}
 
-      {view ==="test-series-view" && selectedSeriesId && (
+      {view === "test-series-view" && selectedSeriesId && (
         <TestSeriesView
           seriesId={selectedSeriesId}
           onBack={handleBack}
@@ -307,7 +438,7 @@ export default function Tests() {
           }}
           onViewAnalysis={(test) => {
             if (test.status !== "Attempted") {
-              alert("You haven't attempted this test yet. Complete the test first to view analysis.");
+              toast.info("Complete this test first to view analysis.");
               return;
             }
             const storedResults = (test as any)._storedResults;
@@ -316,20 +447,17 @@ export default function Tests() {
               setActiveTestData(test);
               setView("test-report");
             } else {
-              alert("Test results not found. Please retake the test.");
+              navigate("/app/analysis");
             }
           }}
         />
       )}
 
-      {view ==="solution-viewer" && testResults && (
-        <SolutionViewer
-          results={testResults}
-          onBack={() => setView("test-report")}
-        />
+      {view === "solution-viewer" && testResults && (
+        <SolutionViewer results={testResults} onBack={() => setView("test-report")} />
       )}
 
-      {view ==="pyq-home" && (
+      {view === "pyq-home" && (
         <PYQHome
           onBack={handleBack}
           onSelectExam={(exam) => {
@@ -339,7 +467,7 @@ export default function Tests() {
         />
       )}
 
-      {view ==="pyq-dashboard" && selectedExam && (
+      {view === "pyq-dashboard" && selectedExam && (
         <PYQDashboard
           exam={selectedExam}
           onBack={() => setView("pyq-home")}
@@ -352,31 +480,29 @@ export default function Tests() {
         />
       )}
 
-      {view ==="pyq-chapter-view" &&
-        selectedExam &&
-        selectedSubject &&
-        selectedChapter && (
-          <PYQChapterView
-            exam={selectedExam}
-            subject={selectedSubject}
-            chapter={selectedChapter}
-            onBack={() => setView("pyq-dashboard")}
-            onSelectQuestion={(questionId) => {
-              import("../utils/questionBank").then(({ getQuestionsForChapter }) => {
-                const list = getQuestionsForChapter(selectedSubject, selectedChapter);
-                setPyqQuestions(list);
-                const idx = list.findIndex(q => q.id.toString() === questionId);
-                setPyqActiveIndex(idx >= 0 ? idx : 0);
-                setSelectedQuestionId(questionId);
-                setView("pyq-question-viewer");
-              });
-            }}
-          />
-        )}
+      {view === "pyq-chapter-view" && selectedExam && selectedSubject && selectedChapter && (
+        <PYQChapterView
+          exam={selectedExam}
+          subject={selectedSubject}
+          chapter={selectedChapter}
+          onBack={() => setView("pyq-dashboard")}
+          onSelectQuestion={(questionId) => {
+            import("../utils/questionBank").then(({ getQuestionsForChapter }) => {
+              const list = getQuestionsForChapter(selectedSubject, selectedChapter, selectedExam);
+              setPyqQuestions(list);
+              const idx = list.findIndex((q) => q.id.toString() === questionId);
+              setPyqActiveIndex(idx >= 0 ? idx : 0);
+              setSelectedQuestionId(questionId);
+              setView("pyq-question-viewer");
+            });
+          }}
+        />
+      )}
 
-      {view ==="pyq-question-viewer" && selectedQuestionId && pyqQuestions.length > 0 && (
+      {view === "pyq-question-viewer" && selectedQuestionId && pyqQuestions.length > 0 && (
         <PYQQuestionViewer
           questionId={selectedQuestionId}
+          exam={selectedExam || "JEE Main"}
           subject={selectedSubject || "Physics"}
           chapter={selectedChapter || "General"}
           onBack={() => setView("pyq-chapter-view")}
@@ -399,7 +525,7 @@ export default function Tests() {
         />
       )}
 
-      {view ==="pyq-exam-list" && selectedExam && (
+      {view === "pyq-exam-list" && selectedExam && (
         <PYQExamList
           exam={selectedExam}
           papers={pyqPapers}
@@ -412,7 +538,7 @@ export default function Tests() {
           }}
           onViewAnalysis={(paper) => {
             if ((paper as any).status !== "Attempted") {
-              alert("You haven't attempted this paper yet. Complete it first to view analysis.");
+              toast.info("Complete this paper first to view analysis.");
               return;
             }
             const storedResults = (paper as any)._storedResults;
@@ -421,15 +547,13 @@ export default function Tests() {
               setActiveTestData(paper);
               setView("test-report");
             } else {
-              alert("Paper results not found. Please retake the paper.");
+              navigate("/app/analysis");
             }
           }}
         />
       )}
 
-      {showCountdown && (
-        <TestCountdown onComplete={() => setShowCountdown(false)} />
-      )}
+      {showCountdown && <TestCountdown onComplete={() => setShowCountdown(false)} />}
     </div>
   );
 }

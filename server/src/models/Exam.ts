@@ -2,10 +2,10 @@ import mongoose, { Schema, Document } from "mongoose";
 
 export interface IExamSection {
   name: string;
-  subject: "Physics" | "Chemistry" | "Mathematics" | "Biology";
+  subject: string;
   questionIds: mongoose.Types.ObjectId[];
   totalQuestions: number;
-  maxToAttempt?: number; // E.g. section B 10 questions, attempt any 5
+  maxToAttempt?: number;
   marksPerCorrect: number;
   negativeMarks: number;
 }
@@ -13,7 +13,7 @@ export interface IExamSection {
 export interface IExam extends Document {
   title: string;
   description?: string;
-  examType: "JEE_MAIN" | "JEE_ADV" | "NEET" | "CHAPTER_TEST" | "CUSTOM";
+  examType: string;
   durationMinutes: number;
   totalMarks: number;
   sections: IExamSection[];
@@ -31,7 +31,6 @@ const ExamSchema = new Schema<IExam>(
     description: { type: String },
     examType: {
       type: String,
-      enum: ["JEE_MAIN", "JEE_ADV", "NEET", "CHAPTER_TEST", "CUSTOM"],
       required: true,
       index: true,
     },
@@ -40,11 +39,7 @@ const ExamSchema = new Schema<IExam>(
     sections: [
       {
         name: { type: String, required: true },
-        subject: {
-          type: String,
-          enum: ["Physics", "Chemistry", "Mathematics", "Biology"],
-          required: true,
-        },
+        subject: { type: String, required: true },
         questionIds: [{ type: Schema.Types.ObjectId, ref: "Question" }],
         totalQuestions: { type: Number, required: true },
         maxToAttempt: { type: Number },

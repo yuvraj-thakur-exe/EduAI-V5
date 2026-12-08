@@ -1,11 +1,11 @@
 specVersion: "v1"
-serviceId: "eduai-sql"
+serviceId: "entrancearena-sql"
 location: "us-central1"
 schema:
   source: "./schema"
   datasource:
     postgresql:
-      database: "eduai_relational"
+      database: "entrancearena_relational"
       cloudSql:
-        instanceId: "eduai-postgres"
+        instanceId: "entrancearena-postgres"
 connectorDirs: ["./connector"]

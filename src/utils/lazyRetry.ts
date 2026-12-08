@@ -26,7 +26,7 @@ export function lazyRetry<T extends ComponentType<any>>(
           err?.name === "ChunkLoadError";
 
         if (isChunkError) {
-          console.warn("[EduAI] Chunk fetch failed for dynamic route. Reloading for newest deployment...", err);
+          console.warn("[EntranceArena] Chunk fetch failed for dynamic route. Reloading for newest deployment...", err);
           const reloadKey = "eduai_chunk_recovery_timestamp";
           const lastReload = Number(sessionStorage.getItem(reloadKey) || 0);
           // If we haven't reloaded in the last 15 seconds, trigger a reload to get new index.html

@@ -3,7 +3,7 @@ mutation UpsertUserProfile(
   $role: String!,
   $targetExam: String,
   $targetYear: Int
-) @auth(level: USER) {
+) @auth(level: USER_ANON) {
   user_upsert(data: {
     uid_expr: "auth.uid",
     email_expr: "auth.token.email",
@@ -19,7 +19,7 @@ mutation CreateInstitute(
   $code: String!,
   $slug: String,
   $contactEmail: String
-) @auth(level: USER, insecureReason: "Teacher or Admin registering a new coaching institute") {
+) @auth(level: USER, insecureReason: "Authenticated faculty or administrator registering an institute") {
   institute_insert(data: {
     name: $name,
     code: $code,
@@ -29,10 +29,119 @@ mutation CreateInstitute(
   })
 }
 
-mutation EnrollStudentInBatch($batchId: UUID!) @auth(level: USER) {
+mutation EnrollStudentInBatch($batchId: UUID!) @auth(level: USER_ANON) {
   batchEnrollment_insert(data: {
     batch: { id: $batchId },
     user: { uid_expr: "auth.uid" },
     status: "active"
+  })
+}
+
+mutation SaveTestAttemptRecord(
+  $examId: String!,
+  $examTitle: String!,
+  $examType: String!,
+  $totalScore: Float!,
+  $maximumMarks: Float!,
+  $accuracy: Float!,
+  $correctCount: Int!,
+  $incorrectCount: Int!,
+  $unattemptedCount: Int!,
+  $totalTimeSec: Int!
+) @auth(level: USER_ANON) {
+  testAttemptRecord_insert(data: {
+    studentUid_expr: "auth.uid",
+    examId: $examId,
+    examTitle: $examTitle,
+    examType: $examType,
+    totalScore: $totalScore,
+    maximumMarks: $maximumMarks,
+    accuracy: $accuracy,
+    correctCount: $correctCount,
+    incorrectCount: $incorrectCount,
+    unattemptedCount: $unattemptedCount,
+    totalTimeSec: $totalTimeSec
+  })
+}
+
+mutation UpsertMistakeEntry(
+  $questionId: String!,
+  $examTitle: String!,
+  $subject: String!,
+  $chapter: String!,
+  $errorCategory: String!,
+  $questionText: String!,
+  $userAnswer: String,
+  $correctAnswer: String,
+  $personalNotes: String,
+  $boxStage: Int!,
+  $nextReviewDate: String!,
+  $revisionCount: Int!,
+  $isMastered: Boolean!
+) @auth(level: USER_ANON) {
+  mistakeEntryRecord_insert(data: {
+    studentUid_expr: "auth.uid",
+    questionId: $questionId,
+    examTitle: $examTitle,
+    subject: $subject,
+    chapter: $chapter,
+    errorCategory: $errorCategory,
+    questionText: $questionText,
+    userAnswer: $userAnswer,
+    correctAnswer: $correctAnswer,
+    personalNotes: $personalNotes,
+    boxStage: $boxStage,
+    nextReviewDate: $nextReviewDate,
+    revisionCount: $revisionCount,
+    isMastered: $isMastered
+  })
+}
+
+mutation UpdateMistakeReview(
+  $id: UUID!,
+  $errorCategory: String,
+  $personalNotes: String,
+  $boxStage: Int,
+  $nextReviewDate: String,
+  $revisionCount: Int,
+  $isMastered: Boolean
+) @auth(level: USER_ANON) {
+  mistakeEntryRecord_update(
+    first: { where: { id: { eq: $id }, studentUid: { eq_expr: "auth.uid" } } },
+    data: {
+      errorCategory: $errorCategory,
+      personalNotes: $personalNotes,
+      boxStage: $boxStage,
+      nextReviewDate: $nextReviewDate,
+      revisionCount: $revisionCount,
+      isMastered: $isMastered
+    }
+  )
+}
+
+mutation DeleteMistakeEntry($id: UUID!) @auth(level: USER_ANON) {
+  mistakeEntryRecord_deleteMany(
+    where: { id: { eq: $id }, studentUid: { eq_expr: "auth.uid" } }
+  )
+}
+
+mutation UpsertSyllabusTopic(
+  $topicKey: String!,
+  $exam: String!,
+  $subject: String!,
+  $chapter: String!,
+  $status: String!,
+  $priority: String!,
+  $confidence: Int!
+) @auth(level: USER_ANON) {
+  syllabusTopicRecord_upsert(data: {
+    studentUid_expr: "auth.uid",
+    topicKey: $topicKey,
+    exam: $exam,
+    subject: $subject,
+    chapter: $chapter,
+    status: $status,
+    priority: $priority,
+    confidence: $confidence
   })
 }

@@ -2,19 +2,19 @@ services:
   # 1. PostgreSQL — Relational & Analytics Database
   postgres:
     image: postgres:16-alpine
-    container_name: marks_postgres
+    container_name: entrancearena_postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${PG_USER:-postgres}
       POSTGRES_PASSWORD: ${PG_PASSWORD:-postgres}
-      POSTGRES_DB: ${PG_DATABASE:-marks_app_db}
+      POSTGRES_DB: ${PG_DATABASE:-entrance_arena_db}
     ports:
       - "${PG_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./server/src/db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-postgres} -d ${PG_DATABASE:-marks_app_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-postgres} -d ${PG_DATABASE:-entrance_arena_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -22,7 +22,7 @@ services:
   # 2. Redis — In-Memory High-Speed Cache & Realtime Leaderboards
   redis:
     image: redis:7-alpine
-    container_name: marks_redis
+    container_name: entrancearena_redis
     restart: unless-stopped
     ports:
       - "6379:6379"
@@ -40,19 +40,19 @@ services:
     build:
       context: ./server
       dockerfile: Dockerfile
-    container_name: marks_backend
+    container_name: entrancearena_backend
     restart: unless-stopped
     ports:
       - "${PORT:-5050}:5050"
     environment:
       NODE_ENV: production
       PORT: 5050
-      MONGODB_URI: ${MONGODB_URI:-mongodb+srv://yuvrajlaptop2008_db_user:fwiRnAOWord88J5M@cluster0.gw4fnan.mongodb.net/marksapp_questions?retryWrites=true&w=majority}
+      MONGODB_URI: ${MONGODB_URI:-}
       PG_HOST: postgres
       PG_PORT: 5432
       PG_USER: ${PG_USER:-postgres}
       PG_PASSWORD: ${PG_PASSWORD:-postgres}
-      PG_DATABASE: ${PG_DATABASE:-marks_app_db}
+      PG_DATABASE: ${PG_DATABASE:-entrance_arena_db}
       REDIS_URL: redis://redis:6379
       CORS_ORIGIN: "*"
     depends_on:

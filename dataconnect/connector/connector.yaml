@@ -2,4 +2,4 @@ connectorId: "default"
 generate:
   javascriptSdk:
     outputDir: "../../src/lib/dataconnect"
-    package: "@eduai/dataconnect"
+    package: "@entrancearena/dataconnect"

@@ -1,20 +1,17 @@
-import React, { useState, useEffect } from"react";
-import { motion, AnimatePresence } from"motion/react";
+import React, { useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import {
   ArrowLeft,
-  Search,
   SlidersHorizontal,
   ChevronDown,
-  ChevronUp,
   ArrowUpDown,
   CheckCircle2,
-  ChevronRight,
   FileText,
-} from"lucide-react";
-import { PYQPaper } from"../types";
+} from "lucide-react";
+import { PYQPaper } from "../types";
 
 interface PYQExamListProps {
-  exam:"JEE Main" |"NEET";
+  exam: "JEE Main" | "NEET" | "GATE CS" | "GATE EC";
   papers: PYQPaper[];
   setPapers: (papers: PYQPaper[]) => void;
   onBack: () => void;
@@ -31,83 +28,87 @@ const PYQExamList: React.FC<PYQExamListProps> = ({
   onViewAnalysis,
 }) => {
   const [selectedYear, setSelectedYear] = useState<string>("All");
-  const [expandedYears, setExpandedYears] = useState<number[]>([]);
-  const [sortOrder, setSortOrder] = useState<"desc" |"asc">("desc");
+  const [expandedYears, setExpandedYears] = useState<number[]>([2026, 2025, 2024]);
+  const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
 
   const years = React.useMemo(
     () =>
-      exam ==="JEE Main"
+      exam === "JEE Main"
         ? [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019]
-        : [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018],
-    [exam],
+        : exam.startsWith("GATE")
+          ? [2026, 2025, 2024, 2023, 2022, 2021, 2020]
+          : [2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018],
+    [exam]
   );
 
-  // Initialize papers if they don't exist for this exam
+  // Re-initialize papers whenever exam changes
   React.useEffect(() => {
-    if (papers.length === 0) {
-      const initialPapers: PYQPaper[] = years.flatMap((year) => {
-        if (exam ==="JEE Main") {
-          // Generate realistic JEE Main shifts
-          const dates = ["24 Jan","25 Jan","27 Jan","29 Jan","30 Jan","31 Jan","1 Feb","4 Apr","5 Apr","6 Apr","8 Apr","9 Apr",
-          ];
-          // Pick a random subset of 4-6 dates for each year to make it look realistic
-          const yearDates = [...dates]
-            .sort(() => 0.5 - Math.random())
-            .slice(0, Math.floor(Math.random() * 3) + 4);
-
-          return yearDates.flatMap((date, i) => [
+    if (papers.length === 0 || papers[0]?.exam !== exam) {
+      const initialPapers: PYQPaper[] = years.flatMap((year): PYQPaper[] => {
+        if (exam === "JEE Main") {
+          const dates = ["24 Jan", "27 Jan", "30 Jan", "4 Apr", "8 Apr"];
+          return dates.flatMap((date, i) => [
             {
               id: `${exam}-${year}-${i}-1`,
               name: `${exam} ${year} (${date} Shift 1)`,
               year,
-              exam: exam as"JEE Main" |"NEET",
-              status:"Not Started" as const,
+              exam,
+              status: "Not Started" as const,
             },
             {
               id: `${exam}-${year}-${i}-2`,
               name: `${exam} ${year} (${date} Shift 2)`,
               year,
-              exam: exam as"JEE Main" |"NEET",
-              status:"Not Started" as const,
+              exam,
+              status: "Not Started" as const,
             },
           ]);
+        } else if (exam.startsWith("GATE")) {
+          return [
+            {
+              id: `${exam}-${year}-s1`,
+              name: `${exam} ${year} Official Set 1`,
+              year,
+              exam,
+              status: "Not Started" as const,
+            },
+            {
+              id: `${exam}-${year}-s2`,
+              name: `${exam} ${year} Official Set 2`,
+              year,
+              exam,
+              status: "Not Started" as const,
+            },
+          ];
         } else {
-          // NEET usually has one paper per year, maybe a re-exam
           return [
             {
               id: `${exam}-${year}-1`,
-              name: `${exam} ${year}`,
+              name: `${exam} ${year} Official Paper`,
               year,
-              exam: exam as"JEE Main" |"NEET",
-              status:"Not Started" as const,
+              exam,
+              status: "Not Started" as const,
             },
           ];
         }
       });
       setPapers(initialPapers);
     }
-  }, [exam, papers.length, setPapers, years]);
+  }, [exam, papers, setPapers, years]);
 
   const toggleYear = (year: number) => {
-    if (expandedYears.includes(year)) {
-      setExpandedYears(expandedYears.filter((y) => y !== year));
-    } else {
-      setExpandedYears([...expandedYears, year]);
-    }
+    setExpandedYears((prev) =>
+      prev.includes(year) ? prev.filter((y) => y !== year) : [...prev, year]
+    );
   };
 
-  const filteredYears =
-    selectedYear ==="All" ? years : [parseInt(selectedYear)];
-
-  const sortedYears = [...filteredYears].sort((a, b) =>
-    sortOrder ==="desc" ? b - a : a - b,
-  );
+  const filteredYears = selectedYear === "All" ? years : [parseInt(selectedYear, 10)];
+  const sortedYears = [...filteredYears].sort((a, b) => (sortOrder === "desc" ? b - a : a - b));
 
   return (
     <div className="min-h-screen bg-white dark:bg-slate-900 text-slate-900 dark:text-white pb-12">
-      {/* Header */}
       <header className="px-6 pt-8 pb-4 sticky top-0 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg z-40 border-b border-slate-900/5 dark:border-white/5">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between mb-4 max-w-4xl mx-auto">
           <div className="flex items-center gap-4">
             <button
               onClick={onBack}
@@ -117,43 +118,37 @@ const PYQExamList: React.FC<PYQExamListProps> = ({
             </button>
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 bg-brand/20 rounded-xl flex items-center justify-center text-brand">
-                <CheckCircle2
-                  size={24}
-                  fill="currentColor"
-                  className="text-brand"
-                />
+                <CheckCircle2 size={24} className="text-brand" />
               </div>
               <div>
                 <h1 className="text-xl font-bold leading-tight">{exam}</h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
-                  {exam ==="JEE Main" ?"2019 - 2026" :"2002 - 2025"} |{""}
-                  {papers.length} PYQ Tests
+                  {papers.length} PYQ Mock Papers
                 </p>
               </div>
             </div>
           </div>
-          <button className="p-2 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-900/5 dark:border-white/5">
-            <FileText
-              size={20}
-              className="text-slate-500 dark:text-slate-400"
-            />
-          </button>
+          <div className="p-2 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-900/5 dark:border-white/5">
+            <FileText size={20} className="text-slate-500 dark:text-slate-400" />
+          </div>
         </div>
 
-        {/* Filter Bar */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar py-2">
-          <button className="px-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-900/5 dark:border-white/5 rounded-xl flex items-center gap-2 text-sm font-bold text-slate-600 dark:text-slate-300">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar py-2 max-w-4xl mx-auto">
+          <button
+            onClick={() => setSelectedYear("All")}
+            className="px-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-900/5 dark:border-white/5 rounded-xl flex items-center gap-2 text-sm font-bold text-slate-600 dark:text-slate-300"
+          >
             <SlidersHorizontal size={16} />
-            Filter
+            Year
           </button>
           {["All", ...years].map((year) => (
             <button
               key={year}
               onClick={() => setSelectedYear(year.toString())}
-              className={`px-6 py-2 rounded-xl text-sm font-bold transition-all border whitespace-nowrap ${
+              className={`px-5 py-2 rounded-xl text-sm font-bold transition-all border whitespace-nowrap ${
                 selectedYear === year.toString()
-                  ?"bg-brand border-brand text-slate-900 shadow-lg shadow-brand/20"
-                  :"bg-slate-50 dark:bg-slate-800 border-slate-900/5 dark:border-white/5 text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+                  ? "bg-brand border-brand text-slate-900 shadow-lg shadow-brand/20"
+                  : "bg-slate-50 dark:bg-slate-800 border-slate-900/5 dark:border-white/5 text-slate-500 dark:text-slate-400"
               }`}
             >
               {year}
@@ -162,22 +157,20 @@ const PYQExamList: React.FC<PYQExamListProps> = ({
         </div>
       </header>
 
-      <main className="px-6 mt-6">
-        {/* List Header */}
+      <main className="px-6 mt-6 max-w-4xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
-            Showing All PYQ mock tests ({papers.length})
+            Showing {papers.length} PYQ papers
           </p>
           <button
-            onClick={() => setSortOrder(sortOrder ==="desc" ?"asc" :"desc")}
+            onClick={() => setSortOrder(sortOrder === "desc" ? "asc" : "desc")}
             className="flex items-center gap-2 text-sm font-bold text-brand"
           >
             <ArrowUpDown size={16} />
-            Sort
+            Sort ({sortOrder === "desc" ? "Newest" : "Oldest"})
           </button>
         </div>
 
-        {/* Year Group List */}
         <div className="space-y-4">
           {sortedYears.map((year) => {
             const yearPapers = papers.filter((p) => p.year === year);
@@ -189,8 +182,8 @@ const PYQExamList: React.FC<PYQExamListProps> = ({
                   onClick={() => toggleYear(year)}
                   className={`w-full p-5 rounded-2xl flex items-center justify-between transition-all border ${
                     isExpanded
-                      ?"bg-slate-50/80 dark:bg-slate-800/80 border-brand/30"
-                      :"bg-slate-50/40 dark:bg-slate-800/40 border-slate-900/5 dark:border-white/5"
+                      ? "bg-slate-50/80 dark:bg-slate-800/80 border-brand/30"
+                      : "bg-slate-50/40 dark:bg-slate-800/40 border-slate-900/5 dark:border-white/5"
                   }`}
                 >
                   <div className="flex items-center gap-2">
@@ -200,7 +193,9 @@ const PYQExamList: React.FC<PYQExamListProps> = ({
                     </span>
                   </div>
                   <div
-                    className={`w-8 h-8 rounded-full bg-slate-100/50 dark:bg-slate-700/50 flex items-center justify-center text-slate-500 dark:text-slate-400 transition-transform duration-300 ${isExpanded ?"rotate-180 text-brand" :""}`}
+                    className={`w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center transition-transform duration-300 ${
+                      isExpanded ? "rotate-180 text-brand" : ""
+                    }`}
                   >
                     <ChevronDown size={20} />
                   </div>
@@ -210,52 +205,35 @@ const PYQExamList: React.FC<PYQExamListProps> = ({
                   {isExpanded && (
                     <motion.div
                       initial={{ height: 0, opacity: 0 }}
-                      animate={{ height:"auto", opacity: 1 }}
+                      animate={{ height: "auto", opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       className="overflow-hidden space-y-3 pl-2"
                     >
                       {yearPapers.map((paper) => (
-                        <motion.div
+                        <div
                           key={paper.id}
-                          whileTap={{ scale: 0.98 }}
-                          className="bg-slate-50 dark:bg-slate-800 p-5 rounded-2xl border border-slate-900/5 dark:border-white/5 flex items-center justify-between group cursor-pointer"
+                          className="bg-slate-50 dark:bg-slate-800 p-5 rounded-2xl border border-slate-900/5 dark:border-white/5 flex items-center justify-between gap-4"
                         >
-                          <div className="flex-1 pr-4">
-                            <h4 className="font-bold text-sm mb-1 group-hover:text-brand transition-colors">
-                              {paper.name}
-                            </h4>
-                            <div className="flex items-center gap-2">
-                              {paper.status ==="Attempted" ? (
-                                <>
-                                  <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider">
-                                    Attempted on {paper.attemptDate}
-                                  </span>
-                                </>
-                              ) : (
-                                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                                  Not Started
-                                </span>
-                              )}
-                            </div>
+                          <div className="flex-1">
+                            <h4 className="font-bold text-sm mb-1">{paper.name}</h4>
+                            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">
+                              {paper.status === "Attempted"
+                                ? `Attempted on ${paper.attemptDate}`
+                                : "Ready to Attempt"}
+                            </span>
                           </div>
 
-                          {paper.status ==="Attempted" ? (
+                          {paper.status === "Attempted" ? (
                             <div className="flex gap-2">
                               <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onViewAnalysis(paper);
-                                }}
-                                className="px-3 py-2 bg-emerald-500/10 text-emerald-500 text-[10px] font-bold rounded-lg border border-emerald-500/20"
+                                onClick={() => onViewAnalysis(paper)}
+                                className="px-3 py-2 bg-emerald-500/10 text-emerald-500 text-xs font-bold rounded-lg border border-emerald-500/20"
                               >
                                 Analysis
                               </button>
                               <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onSelectPaper(paper);
-                                }}
-                                className="px-3 py-2 bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white text-[10px] font-bold rounded-lg border border-slate-900/5 dark:border-white/5"
+                                onClick={() => onSelectPaper(paper)}
+                                className="px-3 py-2 bg-slate-100 dark:bg-slate-700 text-xs font-bold rounded-lg"
                               >
                                 Retake
                               </button>
@@ -263,12 +241,12 @@ const PYQExamList: React.FC<PYQExamListProps> = ({
                           ) : (
                             <button
                               onClick={() => onSelectPaper(paper)}
-                              className="px-4 py-2 bg-brand text-slate-900 text-xs font-bold rounded-lg shadow-lg shadow-brand/20 hover:bg-brand-dark transition-all"
+                              className="px-4 py-2 bg-brand text-slate-900 text-xs font-bold rounded-lg shadow-sm"
                             >
                               Attempt Now
                             </button>
                           )}
-                        </motion.div>
+                        </div>
                       ))}
                     </motion.div>
                   )}

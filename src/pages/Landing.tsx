@@ -18,23 +18,30 @@ import {
   Activity,
   Shield,
   Globe,
+  Sun,
+  Moon,
 } from"lucide-react";
 import { useUser } from"../context/UserContext";
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
-  const { user } = useUser();
+  const { user, theme, setTheme } = useUser();
+  const isDarkTheme =
+    theme === "dark" ||
+    (theme === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   return (
     <nav className="fixed top-0 w-full z-50 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-900/5 dark:border-white/5 transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-[72px] items-center">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 bg-gradient-to-br from-brand to-brand/70 rounded-xl flex items-center justify-center text-white font-black text-2xl shadow-lg shadow-brand/20 border border-slate-900/10 dark:border-white/10">
-              M
+            <div className="w-10 h-10 bg-gradient-to-br from-brand to-brand/70 rounded-xl flex items-center justify-center text-white font-black text-base shadow-lg shadow-brand/20 border border-slate-900/10 dark:border-white/10">
+              EA
             </div>
-            <span className="text-2xl font-black text-slate-900 dark:text-white tracking-tight drop-shadow-md">
-              EduAI
+            <span className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight drop-shadow-md">
+              Entrance Arena
             </span>
           </div>
 
@@ -50,6 +57,15 @@ const Navbar = () => {
                 </a>
               ),
             )}
+
+            <button
+              onClick={() => setTheme(isDarkTheme ? "light" : "dark")}
+              aria-label={isDarkTheme ? "Switch to Light Theme" : "Switch to Dark Theme"}
+              title={isDarkTheme ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              className="p-2.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-brand dark:hover:text-brand transition-colors"
+            >
+              {isDarkTheme ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
+            </button>
 
             {user ? (
               <Link
@@ -68,7 +84,14 @@ const Navbar = () => {
             )}
           </div>
 
-          <div className="md:hidden">
+          <div className="md:hidden flex items-center gap-2">
+            <button
+              onClick={() => setTheme(isDarkTheme ? "light" : "dark")}
+              aria-label={isDarkTheme ? "Switch to Light Theme" : "Switch to Dark Theme"}
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200"
+            >
+              {isDarkTheme ? <Sun size={20} className="text-amber-400" /> : <Moon size={20} />}
+            </button>
             <button
               onClick={() => setIsOpen(!isOpen)}
               className="text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white p-2"
@@ -100,7 +123,14 @@ const Navbar = () => {
                   </a>
                 ),
               )}
-              <div className="pt-4 border-t border-slate-900/5 dark:border-white/5">
+              <div className="pt-4 border-t border-slate-900/5 dark:border-white/5 space-y-3">
+                <button
+                  onClick={() => setTheme(isDarkTheme ? "light" : "dark")}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-slate-200 dark:border-white/10 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  {isDarkTheme ? <Sun size={16} className="text-amber-400" /> : <Moon size={16} />}
+                  {isDarkTheme ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                </button>
                 <Link
                   to={user ?"/app" :"/login"}
                   onClick={() => setIsOpen(false)}
@@ -121,9 +151,9 @@ const Hero = () => {
   const { user } = useUser();
 
   return (
-    <section className="relative pt-32 pb-20 lg:pt-48 lg:pb-32 overflow-hidden bg-white dark:bg-slate-900">
+    <section className="relative pt-32 pb-20 lg:pt-48 lg:pb-32 overflow-hidden bg-slate-50 dark:bg-slate-950">
       {/* Dynamic Background */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-brand/20 via-[#0F172A] to-[#0F172A]" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-brand/15 via-slate-50 to-white dark:from-brand/20 dark:via-[#0F172A] dark:to-[#0F172A]" />
       <div className="absolute top-1/4 left-0 w-96 h-96 bg-blue-500/10 rounded-full blur-[128px] pointer-events-none" />
       <div className="absolute bottom-0 right-0 w-96 h-96 bg-brand/10 rounded-full blur-[128px] pointer-events-none" />
       <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg viewBox=%220 0 200 200%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter id=%22noiseFilter%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.65%22 numOctaves=%223%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url(%2523noiseFilter)%22/%3E%3C/svg%3E')] opacity-20 pointer-events-none mix-blend-overlay" />
@@ -143,14 +173,12 @@ const Hero = () => {
             <h1 className="text-5xl md:text-7xl font-black text-slate-900 dark:text-white leading-[1.1] mb-6 tracking-tight">
               Master Your Prep <br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand to-orange-400 drop-shadow-lg">
-                With EduAI
+                With Entrance Arena
               </span>
             </h1>
 
             <p className="text-lg md:text-xl text-slate-500 dark:text-slate-400 mb-10 max-w-lg leading-relaxed font-medium">
-              The ultimate preparation app for IIT JEE, NEET & CUET. Practice
-              chapter-wise questions, take custom tests, and track your progress
-              in real-time.
+              The ultimate preparation arena for GATE CS/EC, IIT JEE, NEET &amp; BITSAT. Solve PYQs with MCQ/MSQ/NAT grading, built-in Scientific Calculator, Spaced-Repetition Mistake Notebook &amp; Syllabus Tracker.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4">
@@ -183,7 +211,7 @@ const Hero = () => {
                     key={i}
                     src={`https://api.dicebear.com/9.x/adventurer/svg?seed=user${i}`}
                     alt="Uses"
-                    className="w-12 h-12 rounded-full border-2 border-[#0F172A] shadow-md z-10 relative pointer-events-none"
+                    className="w-12 h-12 rounded-full border-2 border-white dark:border-[#0F172A] shadow-md z-10 relative pointer-events-none"
                   />
                 ))}
               </div>
@@ -223,8 +251,8 @@ const Hero = () => {
               </div>
               {/* App Brand */}
               <div className="flex items-center gap-2 mb-6">
-                <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center font-black text-white text-xs">M</div>
-                <span className="font-extrabold text-xs tracking-wider">EduAI</span>
+                <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center font-black text-white text-[10px]">EA</div>
+                <span className="font-extrabold text-xs tracking-wider">Entrance Arena</span>
               </div>
               {/* Stats Card */}
               <div className="bg-slate-900 border border-white/5 rounded-2xl p-3 mb-3">
@@ -420,7 +448,7 @@ const Features = () => {
               whileHover={{ y: -5 }}
               className="bg-slate-50/30 dark:bg-slate-800/30 backdrop-blur p-8 rounded-[2rem] border border-slate-900/5 dark:border-white/5 hover:bg-slate-50/80 dark:hover:bg-slate-800/80 hover:border-slate-900/10 dark:hover:border-white/10 transition-all group relative overflow-hidden"
             >
-              <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 dark:bg-slate-900/5 rounded-full blur-3xl group-hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" />
+              <div className="absolute top-0 right-0 w-32 h-32 bg-slate-100/70 dark:bg-white/5 rounded-full blur-3xl group-hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" />
               <div
                 className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-6 ${feat.bg} ${feat.border} border shadow-inner transition-transform group-hover:scale-110`}
               >
@@ -444,48 +472,55 @@ const Features = () => {
 };
 
 const ExamCoverage = () => {
+  const { user } = useUser();
   const exams = [
     {
-      name:"JEE Main",
-      tag:"Engineering",
-      color:"from-blue-500/20 to-blue-900/40",
-      border:"border-blue-500/30",
-      text:"text-blue-400",
+      name: "GATE CS",
+      slug: "gate-cs",
+      tag: "Computer Sci",
+      color: "from-violet-500/20 to-violet-900/40",
+      border: "border-violet-500/30",
+      text: "text-violet-400",
     },
     {
-      name:"JEE Adv.",
-      tag:"Engineering",
-      color:"from-indigo-500/20 to-indigo-900/40",
-      border:"border-indigo-500/30",
-      text:"text-indigo-400",
+      name: "GATE EC",
+      slug: "gate-ec",
+      tag: "Electronics",
+      color: "from-cyan-500/20 to-cyan-900/40",
+      border: "border-cyan-500/30",
+      text: "text-cyan-400",
     },
     {
-      name:"NEET",
-      tag:"Medical",
-      color:"from-emerald-500/20 to-emerald-900/40",
-      border:"border-emerald-500/30",
-      text:"text-emerald-400",
+      name: "JEE Main",
+      slug: "jee-main",
+      tag: "Engineering",
+      color: "from-blue-500/20 to-blue-900/40",
+      border: "border-blue-500/30",
+      text: "text-blue-400",
     },
     {
-      name:"BITSAT",
-      tag:"Engineering",
-      color:"from-amber-500/20 to-amber-900/40",
-      border:"border-amber-500/30",
-      text:"text-amber-400",
+      name: "JEE Adv.",
+      slug: "jee-advanced",
+      tag: "Engineering",
+      color: "from-indigo-500/20 to-indigo-900/40",
+      border: "border-indigo-500/30",
+      text: "text-indigo-400",
     },
     {
-      name:"CUET",
-      tag:"University",
-      color:"from-purple-500/20 to-purple-900/40",
-      border:"border-purple-500/30",
-      text:"text-purple-400",
+      name: "NEET",
+      slug: "neet",
+      tag: "Medical",
+      color: "from-emerald-500/20 to-emerald-900/40",
+      border: "border-emerald-500/30",
+      text: "text-emerald-400",
     },
     {
-      name:"NDA",
-      tag:"Defence",
-      color:"from-rose-500/20 to-rose-900/40",
-      border:"border-rose-500/30",
-      text:"text-rose-400",
+      name: "BITSAT",
+      slug: "bitsat",
+      tag: "Engineering",
+      color: "from-amber-500/20 to-amber-900/40",
+      border: "border-amber-500/30",
+      text: "text-amber-400",
     },
   ];
 
@@ -513,30 +548,35 @@ const ExamCoverage = () => {
 
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           {exams.map((exam, i) => (
-            <motion.div
+            <Link
               key={i}
-              initial={{ opacity: 0, scale: 0.9 }}
-              whileInView={{ opacity: 1, scale: 1 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.1 }}
-              whileHover={{ y: -5 }}
-              className={`bg-gradient-to-b ${exam.color} rounded-[2rem] p-6 text-center border ${exam.border} backdrop-blur shadow-lg hover:shadow-[0_0_20px_rgba(255,255,255,0.05)] cursor-pointer group`}
+              to={user ? `/app/exam/${exam.slug}` : "/login"}
+              className="block"
             >
-              <div className="mb-4 flex justify-center">
-                <Target
-                  size={28}
-                  className={`${exam.text} opacity-50 group-hover:opacity-100 transition-opacity`}
-                />
-              </div>
-              <h4 className="text-lg font-black text-slate-900 dark:text-white mb-1 tracking-tight">
-                {exam.name}
-              </h4>
-              <p
-                className={`text-[10px] font-bold uppercase tracking-widest ${exam.text} mb-0`}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ delay: i * 0.1 }}
+                whileHover={{ y: -5 }}
+                className={`bg-gradient-to-b ${exam.color} rounded-[2rem] p-6 text-center border ${exam.border} backdrop-blur shadow-lg hover:shadow-[0_0_20px_rgba(255,255,255,0.05)] cursor-pointer group h-full`}
               >
-                {exam.tag}
-              </p>
-            </motion.div>
+                <div className="mb-4 flex justify-center">
+                  <Target
+                    size={28}
+                    className={`${exam.text} opacity-50 group-hover:opacity-100 transition-opacity`}
+                  />
+                </div>
+                <h4 className="text-lg font-black text-slate-900 dark:text-white mb-1 tracking-tight">
+                  {exam.name}
+                </h4>
+                <p
+                  className={`text-[10px] font-bold uppercase tracking-widest ${exam.text} mb-0`}
+                >
+                  {exam.tag}
+                </p>
+              </motion.div>
+            </Link>
           ))}
         </div>
       </div>
@@ -546,19 +586,16 @@ const ExamCoverage = () => {
 
 const Pricing = () => {
   const features = [
-    "Full PYQ database (JEE Main, Advanced, NEET)",
-    "Unlimited practice and custom tests",
-    "NTA-style test engine with timer",
-    "Subject and chapter analytics",
-    "AI-powered doubt explanation",
-    "Teacher test assignments and remarks",
-    "Attendance tracking",
-    "Parent progress dashboard",
-    "Notebook and formula library",
-    "Admin institute management",
+    "Full PYQ database (GATE CS/EC, JEE Main & Adv, NEET)",
+    "MCQ, Multiple-Select (MSQ) & Numerical (NAT) grading",
+    "Built-in GATE Scientific Calculator & NTA 5-state palette",
+    "Leitner Mistake Notebook & instant recovery drills",
+    "Interactive Syllabus & Weightage Tracker",
+    "Teacher test assignments, attendance & parent analytics",
+    "Persistent progress sync across sessions",
   ];
   return (
-    <section id="pricing" className="py-24 bg-white dark:bg-slate-900">
+    <section id="resources" className="py-24 bg-white dark:bg-slate-900">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
         <h2 className="text-xs font-black uppercase tracking-widest text-brand mb-4">Pricing</h2>
         <h3 className="text-4xl font-black text-slate-900 dark:text-white mb-4">100% Free. No Catch.</h3>
@@ -598,6 +635,45 @@ const Pricing = () => {
   );
 };
 
+const FAQ = () => {
+  const items = [
+    {
+      q: "Which exams and question formats are supported?",
+      a: "GATE CS, GATE EC, JEE Main, JEE Advanced, NEET UG, and BITSAT with full MCQ, Multiple-Select (MSQ), and Numerical Answer Type (NAT) scoring.",
+    },
+    {
+      q: "How does the Leitner Mistake Notebook work?",
+      a: "Incorrect answers from mock tests are automatically queued into Box 1. Reviewing and answering correctly advances items to Box 2 (+4 days) and Box 3 (+14 days) until mastered.",
+    },
+    {
+      q: "Are test analytics and syllabus progress saved across sessions?",
+      a: "Yes. Progress persists via Express API, Supabase PostgreSQL, Redis leaderboard caching, and Firebase when signed in.",
+    },
+    {
+      q: "Is there a Built-in GATE Scientific Calculator?",
+      a: "Yes, every CBT exam screen includes a draggable scientific calculator with trig, log, factorial, power, and memory functions.",
+    },
+  ];
+  return (
+    <section id="faq" className="py-20 bg-white dark:bg-slate-900">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="text-center mb-12">
+          <h2 className="text-xs font-black uppercase tracking-widest text-brand mb-3">FAQ</h2>
+          <h3 className="text-3xl md:text-4xl font-black text-slate-900 dark:text-white">Frequently Asked Questions</h3>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          {items.map((item) => (
+            <div key={item.q} className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-white/10">
+              <h4 className="font-bold text-slate-900 dark:text-white mb-2 text-sm">{item.q}</h4>
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{item.a}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
 
 const CTA = () => {
   return (
@@ -614,7 +690,7 @@ const CTA = () => {
             Your Rank Starts Here.
           </h2>
           <p className="text-xl text-slate-600 dark:text-slate-300 mb-10 max-w-2xl mx-auto font-medium relative z-10">
-            Join thousands of students, teachers, and institutes already using EduAI — the complete JEE & NEET platform.
+            Join students, mentors, and coaching institutes mastering GATE, JEE, and NEET inside Entrance Arena.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4 relative z-10">
             <Link
@@ -644,27 +720,28 @@ const Footer = () => (
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-12 mb-16">
         <div className="col-span-2 lg:col-span-2">
           <div className="flex items-center gap-2.5 mb-6">
-            <div className="w-10 h-10 bg-brand rounded-xl flex items-center justify-center text-white font-black text-2xl">
-              E
+            <div className="w-10 h-10 bg-brand rounded-xl flex items-center justify-center text-white font-black text-base">
+              EA
             </div>
             <span className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              EduAI
+              Entrance Arena
             </span>
           </div>
           <p className="text-slate-500 dark:text-slate-400 font-medium max-w-sm mb-8 leading-relaxed">
-            The architect of top ranks. We build the tools that forge raw
-            potential into unparalleled academic dominance.
+            Precision engineering for GATE, JEE, and NEET aspirants. Structured PYQs, spaced repetition, and data-driven mastery.
           </p>
           <div className="flex gap-4">
             <a
-              href="#"
-              className="w-10 h-10 bg-slate-50 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-brand hover:text-slate-900 transition-all border border-slate-900/5 dark:border-white/5"
+              href="#exams"
+              aria-label="Explore Exam Tracks"
+              className="w-10 h-10 bg-slate-50 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-brand hover:text-white transition-all border border-slate-900/5 dark:border-white/5"
             >
               <Globe size={18} />
             </a>
             <a
-              href="#"
-              className="w-10 h-10 bg-slate-50 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-brand hover:text-slate-900 transition-all border border-slate-900/5 dark:border-white/5"
+              href="#features"
+              aria-label="Explore Features"
+              className="w-10 h-10 bg-slate-50 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-brand hover:text-white transition-all border border-slate-900/5 dark:border-white/5"
             >
               <Star size={18} />
             </a>
@@ -673,38 +750,22 @@ const Footer = () => (
 
         <div>
           <h4 className="text-slate-900 dark:text-white font-bold mb-6 tracking-wide">
-            Armory
+            Exam Arenas
           </h4>
           <ul className="space-y-4">
-            {["JEE Main","JEE Advanced","NEET Basecamp","BITSAT"].map(
-              (link) => (
-                <li key={link}>
-                  <a
-                    href="#"
-                    className="text-slate-500 dark:text-slate-400 hover:text-brand transition-colors font-medium"
-                  >
-                    {link}
-                  </a>
-                </li>
-              ),
-            )}
-          </ul>
-        </div>
-
-        <div>
-          <h4 className="text-slate-900 dark:text-white font-bold mb-6 tracking-wide">
-            Intel
-          </h4>
-          <ul className="space-y-4">
-            {["Strategy Blog","Formula Vault","Previous Rankers","Study Manifestos",
+            {[
+              { label: "GATE CS & EC", to: "/login" },
+              { label: "JEE Main", to: "/login" },
+              { label: "JEE Advanced", to: "/login" },
+              { label: "NEET UG", to: "/login" },
             ].map((link) => (
-              <li key={link}>
-                <a
-                  href="#"
+              <li key={link.label}>
+                <Link
+                  to={link.to}
                   className="text-slate-500 dark:text-slate-400 hover:text-brand transition-colors font-medium"
                 >
-                  {link}
-                </a>
+                  {link.label}
+                </Link>
               </li>
             ))}
           </ul>
@@ -712,18 +773,54 @@ const Footer = () => (
 
         <div>
           <h4 className="text-slate-900 dark:text-white font-bold mb-6 tracking-wide">
-            Base
+            Workspace
           </h4>
           <ul className="space-y-4">
-            {["About HQ","Contact Comms","Privacy Protocol","Terms of Siege",
+            {[
+              { label: "Syllabus Tracker", to: "/app/syllabus" },
+              { label: "Mistake Notebook", to: "/app/mistakes" },
+              { label: "Formula Bank", to: "/app/formulas" },
+              { label: "Mock Tests", to: "/app/tests" },
             ].map((link) => (
-              <li key={link}>
-                <a
-                  href="#"
+              <li key={link.label}>
+                <Link
+                  to={link.to}
                   className="text-slate-500 dark:text-slate-400 hover:text-brand transition-colors font-medium"
                 >
-                  {link}
-                </a>
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <h4 className="text-slate-900 dark:text-white font-bold mb-6 tracking-wide">
+            Platform
+          </h4>
+          <ul className="space-y-4">
+            {[
+              { label: "Features", href: "#features" },
+              { label: "Resources", href: "#resources" },
+              { label: "FAQ", href: "#faq" },
+              { label: "Sign In", to: "/login" },
+            ].map((item) => (
+              <li key={item.label}>
+                {item.to ? (
+                  <Link
+                    to={item.to}
+                    className="text-slate-500 dark:text-slate-400 hover:text-brand transition-colors font-medium"
+                  >
+                    {item.label}
+                  </Link>
+                ) : (
+                  <a
+                    href={item.href}
+                    className="text-slate-500 dark:text-slate-400 hover:text-brand transition-colors font-medium"
+                  >
+                    {item.label}
+                  </a>
+                )}
               </li>
             ))}
           </ul>
@@ -732,21 +829,21 @@ const Footer = () => (
 
       <div className="pt-8 border-t border-slate-900/5 dark:border-white/5 flex flex-col md:flex-row items-center justify-between gap-4">
         <p className="text-slate-500 dark:text-slate-400 font-medium text-sm">
-          © {new Date().getFullYear()} EduAI. All systems operational.
+          © {new Date().getFullYear()} Entrance Arena. All systems operational.
         </p>
         <div className="flex gap-6 text-sm font-bold text-slate-500 dark:text-slate-400">
           <a
-            href="#"
+            href="#faq"
             className="hover:text-slate-900 dark:hover:text-white transition-colors"
           >
-            Privacy
+            Help &amp; FAQ
           </a>
-          <a
-            href="#"
+          <Link
+            to="/signup"
             className="hover:text-slate-900 dark:hover:text-white transition-colors"
           >
-            Terms
-          </a>
+            Get Started
+          </Link>
         </div>
       </div>
     </div>
@@ -764,12 +861,14 @@ export const Landing = () => {
   }, [user, loading, navigate]);
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-900 selection:bg-brand/30 selection:text-slate-900">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-brand/30 selection:text-slate-900 dark:selection:text-white">
       <Navbar />
       <Hero />
       <Stats />
       <Features />
       <ExamCoverage />
+      <Pricing />
+      <FAQ />
       <CTA />
       <Footer />
     </div>

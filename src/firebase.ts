@@ -6,7 +6,7 @@ import { getDatabase } from "firebase/database";
 import { getFunctions } from "firebase/functions";
 import firebaseConfig from "../firebase-applet-config.json";
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 
 // Force long polling to fix [code=unavailable] in restrictive environments
 export const db = initializeFirestore(

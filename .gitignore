@@ -9,8 +9,10 @@ build/
 .firebase/
 functions/lib/
 server/dist/
+server/data/
 
 # Environment & Secrets
+.vercel/
 .env
 .env.local
 .env.production
@@ -37,3 +39,5 @@ Thumbs.db
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+.vercel
+.env*

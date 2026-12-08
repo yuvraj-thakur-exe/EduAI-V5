@@ -135,7 +135,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin() || isTeacher() || isParentRole();
       allow list: if isAdmin() || isTeacher();
-      allow create: if isOwner(userId) && isValidId(userId) && isValidUserCreate(incoming()) && incoming().uid == userId && (incoming().role in ['user', 'teacher', 'parent'] || isAdmin());
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserCreate(incoming()) && incoming().uid == userId && (incoming().role in ['user', 'student', 'teacher', 'parent'] || isAdmin());
       allow update: if isAdmin() || (isOwner(userId) && isValidId(userId) && incoming().uid == existing().uid && (!('role' in incoming().diff(existing()).affectedKeys()) || incoming().role == existing().role));
       allow delete: if isAdmin();
 

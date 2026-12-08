@@ -27,7 +27,12 @@ import {
 } from"lucide-react";
 import { addNote } from "../../utils/firestoreNotesDB";
 import { useUser } from"../../context/UserContext";
-import { db } from"../../firebase";
+import MathText from "../MathText";
+import { isAnswerProvided, isQuestionCorrect } from "../../utils/scoring";
+import { apiClient } from "../../services/apiClient";
+import { submitReportFlag } from "../../services/reportsSync";
+import { toast } from "sonner";
+import { db, auth } from "../../firebase";
 import {
   collection,
   query,
@@ -78,10 +83,9 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
   const { user } = useUser();
   const questions = results.questions;
   const currentQuestion = questions[currentIndex];
-  const userAnswer = results.answers[currentQuestion.id];
-  const isCorrect =
-    String(userAnswer) === String(currentQuestion.correctAnswer);
-  const isUnattempted = userAnswer === undefined;
+  const userAnswer = results.answers?.[currentQuestion.id];
+  const isUnattempted = !isAnswerProvided(userAnswer);
+  const isCorrect = isQuestionCorrect(currentQuestion, userAnswer);
 
   const currentSolutions = communitySolutions[String(currentQuestion.id)] || [];
   const filteredSolutions = selectedFilterTag
@@ -107,7 +111,7 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
   ];
 
   React.useEffect(() => {
-    if (!currentQuestion?.id || !user || user.uid ==="demo") {
+    if (!currentQuestion?.id || !user || user.uid === "demo" || !auth.currentUser || user.uid.startsWith("guest_")) {
       setLoadingSolutions(false);
       return;
     }
@@ -375,21 +379,23 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
   };
 
   const handleReportSolution = async (solutionId: string) => {
-    if (!user || user.uid ==="demo") {
-      alert("Please log in to report solutions.");
-      return;
-    }
     try {
-      await addDoc(collection(db,"reports"), {
+      await submitReportFlag({
+        type: "solution",
+        questionId: String(currentQuestion.id),
         solutionId,
-        reporterId: user.uid,
-        createdAt: Date.now(),
-        status:"pending",
+        questionText: currentQuestion.text,
+        subject: currentQuestion.subject,
+        chapter: currentQuestion.chapter,
+        exam: results?.exam || "Mock Test",
+        issueType: "Flagged Solution",
+        reporterId: user?.uid || "guest",
+        reporterName: user?.name || "Student",
       });
-      alert("Thank you for reporting. Our team will review this solution.");
+      toast.success("Flagged for review. Admin & teachers have received this report.");
     } catch (error) {
       console.error("Error reporting solution:", error);
-      alert("Failed to report solution.");
+      toast.error("Failed to report solution.");
     }
   };
 
@@ -426,23 +432,48 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
     if (currentIndex > 0) setCurrentIndex(currentIndex - 1);
   };
 
-  const handleSaveToNotebook = () => {
+  const handleSaveToNotebook = async () => {
     if (savedToNotebook[String(currentQuestion.id)]) return;
     if (!user?.uid) return;
+
+    try {
+      await apiClient.createMistake({
+        studentId: user.uid,
+        questionId: String(currentQuestion.id),
+        examTitle: results.name || "Test Review",
+        questionText: currentQuestion.text,
+        options: currentQuestion.options || [],
+        solution: currentQuestion.explanation,
+        subject: currentQuestion.subject || "General",
+        chapter: currentQuestion.chapter || "General",
+        topic: currentQuestion.topic || currentQuestion.chapter || "General",
+        errorCategory: "Conceptual Gap",
+        userAnswer: isUnattempted ? "Unattempted" : String(userAnswer),
+        correctAnswer: String(currentQuestion.correctAnswer),
+      });
+    } catch {
+      // Fallback to Firestore/local notes below
+    }
 
     addNote(user.uid, {
       subject: currentQuestion.subject || "General",
       chapter: currentQuestion.chapter || "Mistakes",
       title: `Mistake - Q${currentIndex + 1}`,
       content: `Question:\n${currentQuestion.text}\n\nMistake:\n${isUnattempted ? "Not Attempted" : "Incorrect Answer"}\n\nCorrect Concept:\n${currentQuestion.explanation || "See solution for details."}`,
-      tags: [],
+      tags: ["mistake-log"],
     }).then(() => {
+      toast.success("Saved to Mistake Notebook & Notes");
       setSavedToNotebook((prev) => ({
         ...prev,
         [String(currentQuestion.id)]: true,
       }));
     }).catch((err) => {
       console.error(err);
+      toast.success("Saved to Mistake Notebook");
+      setSavedToNotebook((prev) => ({
+        ...prev,
+        [String(currentQuestion.id)]: true,
+      }));
     });
   };
 
@@ -511,50 +542,55 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
         {/* Question */}
         <div className="space-y-4">
           <div className="text-lg leading-relaxed text-slate-700 dark:text-slate-200">
-            {currentQuestion.text}
+            <MathText text={currentQuestion.text} />
           </div>
           {currentQuestion.options ? (
             <div className="grid grid-cols-1 gap-3">
               {currentQuestion.options.map((option: string, i: number) => {
                 const isCorrectOption =
-                  String(option) === String(currentQuestion.correctAnswer);
-                const isUserOption = String(option) === String(userAnswer);
+                  currentQuestion.type === "MSQ"
+                    ? (currentQuestion.correctOptions || []).includes(i)
+                    : String(option) === String(currentQuestion.correctAnswer);
+                const isUserOption =
+                  currentQuestion.type === "MSQ" && Array.isArray(userAnswer)
+                    ? userAnswer.includes(i)
+                    : String(option) === String(userAnswer);
 
                 return (
                   <div
                     key={i}
                     className={`p-5 rounded-2xl border-2 flex items-center gap-4 ${
                       isCorrectOption
-                        ?"bg-emerald-500/10 border-emerald-500 shadow-lg shadow-emerald-500/10"
+                        ? "bg-emerald-500/10 border-emerald-500 shadow-lg shadow-emerald-500/10"
                         : isUserOption
-                          ?"bg-red-500/10 border-red-500"
-                          :"bg-slate-50/40 dark:bg-slate-800/40 border-slate-900/5 dark:border-white/5"
+                          ? "bg-red-500/10 border-red-500"
+                          : "bg-slate-50/40 dark:bg-slate-800/40 border-slate-900/5 dark:border-white/5"
                     }`}
                   >
                     <div
-                      className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-xs font-bold ${
+                      className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-xs font-bold shrink-0 ${
                         isCorrectOption
-                          ?"bg-emerald-500 border-emerald-500 text-white"
+                          ? "bg-emerald-500 border-emerald-500 text-white"
                           : isUserOption
-                            ?"bg-red-500 border-red-500 text-white"
-                            :"border-slate-600 text-slate-500 dark:text-slate-400"
+                            ? "bg-red-500 border-red-500 text-white"
+                            : "border-slate-600 text-slate-500 dark:text-slate-400"
                       }`}
                     >
                       {String.fromCharCode(65 + i)}
                     </div>
                     <span
-                      className={`text-sm ${isCorrectOption ?"text-emerald-500 font-bold" : isUserOption ?"text-red-500 font-bold" :"text-slate-500 dark:text-slate-400"}`}
+                      className={`text-sm ${isCorrectOption ? "text-emerald-500 font-bold" : isUserOption ? "text-red-500 font-bold" : "text-slate-500 dark:text-slate-400"}`}
                     >
-                      {option}
+                      <MathText text={option} />
                     </span>
                     {isCorrectOption && (
                       <CheckCircle2
                         size={18}
-                        className="ml-auto text-emerald-500"
+                        className="ml-auto text-emerald-500 shrink-0"
                       />
                     )}
                     {isUserOption && !isCorrectOption && (
-                      <XCircle size={18} className="ml-auto text-red-500" />
+                      <XCircle size={18} className="ml-auto text-red-500 shrink-0" />
                     )}
                   </div>
                 );
@@ -566,9 +602,9 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
                 Your Answer
               </span>
               <span
-                className={`text-lg font-bold ${isCorrect ?"text-emerald-500" : isUnattempted ?"text-slate-500 dark:text-slate-400" :"text-red-500"}`}
+                className={`text-lg font-bold ${isCorrect ? "text-emerald-500" : isUnattempted ? "text-slate-500 dark:text-slate-400" : "text-red-500"}`}
               >
-                {isUnattempted ?"Not Attempted" : userAnswer}
+                {isUnattempted ? "Not Attempted" : String(userAnswer)}
               </span>
             </div>
           )}
@@ -576,34 +612,36 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
 
         {/* Solution Section */}
         <div className="space-y-4 pt-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-brand">
               <BookOpen size={20} />
               <h3 className="font-bold">Detailed Solution</h3>
             </div>
-            {!isCorrect && (
-              <button
-                onClick={handleSaveToNotebook}
-                disabled={savedToNotebook[String(currentQuestion.id)]}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                  savedToNotebook[String(currentQuestion.id)]
-                    ?"bg-emerald-500/20 text-emerald-500"
-                    :"bg-brand/20 text-brand hover:bg-brand/30"
-                }`}
-              >
-                {savedToNotebook[String(currentQuestion.id)] ? (
-                  <>
-                    <CheckCircle2 size={14} />
-                    Saved
-                  </>
-                ) : (
-                  <>
-                    <BookMarked size={14} />
-                    Save to Notebook
-                  </>
-                )}
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {!isCorrect && (
+                <button
+                  onClick={handleSaveToNotebook}
+                  disabled={savedToNotebook[String(currentQuestion.id)]}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    savedToNotebook[String(currentQuestion.id)]
+                      ? "bg-emerald-500/20 text-emerald-500"
+                      : "bg-brand/20 text-brand hover:bg-brand/30"
+                  }`}
+                >
+                  {savedToNotebook[String(currentQuestion.id)] ? (
+                    <>
+                      <CheckCircle2 size={14} />
+                      Saved
+                    </>
+                  ) : (
+                    <>
+                      <BookMarked size={14} />
+                      Save to Mistake Log
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
           <div className="bg-slate-50/40 dark:bg-slate-800/40 p-6 rounded-[2rem] border border-slate-900/5 dark:border-white/5 space-y-4">
             <div className="p-4 bg-emerald-500/5 rounded-xl border border-emerald-500/20">
@@ -611,15 +649,17 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
                 Correct Answer
               </span>
               <span className="text-lg font-bold text-emerald-500">
-                {currentQuestion.correctAnswer}
+                {currentQuestion.type === "MSQ" && Array.isArray(currentQuestion.correctOptions) ? (
+                  currentQuestion.correctOptions
+                    .map((idx: number) => `${String.fromCharCode(65 + idx)} (${currentQuestion.options?.[idx] || ""})`)
+                    .join(", ")
+                ) : (
+                  <MathText text={String(currentQuestion.correctAnswer)} />
+                )}
               </span>
             </div>
             <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              {currentQuestion.explanation}
-              <div className="mt-4 p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-900/5 dark:border-white/5 font-mono text-xs text-slate-500 dark:text-slate-400">
-                // Formula used: F = ma // Given: m = 10kg, a = 5m/s² //
-                Calculation: 10 * 5 = 50N
-              </div>
+              <MathText text={currentQuestion.explanation || "Explanation not provided."} />
             </div>
           </div>
         </div>
@@ -667,11 +707,11 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
                     value={newSolutionText}
                     onChange={(e) => setNewSolutionText(e.target.value)}
                     placeholder="Explain how you solved this question..."
-                    className="w-full bg-white/5 dark:bg-slate-900/50 border border-slate-900/10 dark:border-white/10 rounded-xl p-4 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:text-slate-400 focus:outline-none focus:border-blue-500/50 min-h-[120px] resize-none"
+                    className="w-full bg-slate-100/80 dark:bg-slate-800/60 border border-slate-900/10 dark:border-white/10 rounded-xl p-4 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:text-slate-400 focus:outline-none focus:border-blue-500/50 min-h-[120px] resize-none"
                   />
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex flex-wrap gap-2">
-                      <label className="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 bg-white/5 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300">
+                      <label className="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 bg-slate-100/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300">
                         <ImageIcon size={14} />
                         Add Image
                         <input
@@ -681,7 +721,7 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
                           onChange={handleImageUpload}
                         />
                       </label>
-                      <div className="w-px h-6 bg-white/10 dark:bg-slate-900/10 mx-1 self-center"></div>
+                      <div className="w-px h-6 bg-slate-200/70 dark:bg-white/10 mx-1 self-center"></div>
                       {solutionTags.map((tag) => (
                         <button
                           key={tag}
@@ -689,7 +729,7 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
                           className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
                             selectedTag === tag
                               ?"bg-blue-500/20 text-blue-400 border border-blue-500/30"
-                              :"bg-white/5 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-slate-800"
+                              :"bg-slate-100/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-slate-800"
                           }`}
                         >
                           <Tag size={12} />
@@ -1011,7 +1051,7 @@ const SolutionViewer: React.FC<SolutionViewerProps> = ({ results, onBack }) => {
                                   }))
                                 }
                                 placeholder="Add a reply..."
-                                className="flex-1 bg-white/5 dark:bg-slate-900/50 border border-slate-900/10 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:text-slate-400 focus:outline-none focus:border-blue-500/50"
+                                className="flex-1 bg-slate-100/80 dark:bg-slate-800/60 border border-slate-900/10 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:text-slate-400 focus:outline-none focus:border-blue-500/50"
                                 onKeyDown={(e) => {
                                   if (e.key ==="Enter") handleAddReply(sol.id);
                                 }}

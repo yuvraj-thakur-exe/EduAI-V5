@@ -48,7 +48,9 @@ export default function AdminLayout() {
     try {
       bc = new BroadcastChannel("eduai_questions_channel");
       bc.onmessage = () => refreshCount();
-    } catch {}
+    } catch {
+      // BroadcastChannel unavailable
+    }
 
     return () => {
       window.removeEventListener("eduai_questions_changed", handleQuestionsChanged);
@@ -64,7 +66,7 @@ export default function AdminLayout() {
     if (p.startsWith("/admin/questions")) return "Question Bank Manager";
     if (p.startsWith("/admin/users")) return "User & Role Directory";
     if (p.startsWith("/admin/institutes")) return "Institutes & Batches";
-    if (p.startsWith("/admin/import/pdf")) return "AI & PDF Paper Parser";
+    if (p.startsWith("/admin/import/pdf")) return "PDF Paper Parser";
     if (p.startsWith("/admin/import")) return "CSV Bulk Question Import";
     if (p.startsWith("/admin/analytics")) return "System Performance Analytics";
     if (p.startsWith("/admin/settings")) return "Security & Audit Logs";
@@ -72,7 +74,7 @@ export default function AdminLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-900 text-slate-900 dark:text-white pb-24 transition-colors">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white pb-24 transition-colors">
       {/* Slide-out Admin Drawer Sidebar identical to student Sidebar */}
       <AdminSidebar
         isOpen={isSidebarOpen}
@@ -81,7 +83,7 @@ export default function AdminLayout() {
       />
 
       {/* Sticky Top Header identical to student Home.tsx */}
-      <header className="px-4 sm:px-8 pt-6 pb-4 flex items-center justify-between sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl z-40 border-b border-slate-900/5 dark:border-white/5">
+      <header className="px-4 sm:px-8 pt-6 pb-4 flex items-center justify-between sticky top-0 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl z-40 border-b border-slate-900/5 dark:border-white/5">
         <div className="flex items-center gap-3.5">
           {/* Avatar button with ring that opens the sidebar drawer */}
           <button

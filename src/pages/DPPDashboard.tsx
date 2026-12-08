@@ -315,7 +315,7 @@ export default function DPPDashboard() {
         <div className="flex-1 overflow-y-auto px-6 space-y-4 relative z-10 custom-scrollbar">
           {filteredChapters.length === 0 ? (
             <div className="text-center py-16 bg-slate-50 dark:bg-slate-800 rounded-[2rem] border border-dashed border-slate-900/10 dark:border-white/10 shadow-sm">
-              <div className="w-16 h-16 bg-white/5 dark:bg-slate-900/50 rounded-full flex items-center justify-center mx-auto mb-4 border border-slate-900/5 dark:border-white/5">
+              <div className="w-16 h-16 bg-slate-100/80 dark:bg-slate-800/60 rounded-full flex items-center justify-center mx-auto mb-4 border border-slate-900/5 dark:border-white/5">
                 <Search
                   size={24}
                   className="text-slate-500 dark:text-slate-400"
@@ -367,7 +367,7 @@ export default function DPPDashboard() {
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex flex-1 items-start gap-4">
                       <div
-                        className={`w-12 h-12 rounded-[1rem] bg-white/5 dark:bg-slate-900/50 border border-slate-900/5 dark:border-white/5 flex items-center justify-center shadow-sm group-hover:bg-slate-100 dark:hover:bg-slate-800 dark:bg-slate-700 transition-colors shrink-0 ${chColor}`}
+                        className={`w-12 h-12 rounded-[1rem] bg-slate-100/80 dark:bg-slate-800/60 border border-slate-900/5 dark:border-white/5 flex items-center justify-center shadow-sm group-hover:bg-slate-100 dark:hover:bg-slate-800 dark:bg-slate-700 transition-colors shrink-0 ${chColor}`}
                       >
                         <ChIcon size={24} strokeWidth={1.5} />
                       </div>
@@ -385,12 +385,12 @@ export default function DPPDashboard() {
                         </div>
                       </div>
                     </div>
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center bg-white/5 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5 group-hover:bg-brand group-hover:text-slate-900 group-hover:border-brand transition-all shrink-0">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center bg-slate-100/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5 group-hover:bg-brand group-hover:text-slate-900 group-hover:border-brand transition-all shrink-0">
                       <ChevronRight size={16} strokeWidth={2.5} />
                     </div>
                   </div>
 
-                  <div className="bg-white/5 dark:bg-slate-900/50 rounded-xl p-3 flex flex-col gap-2 border border-slate-900/5 dark:border-white/5 mt-1">
+                  <div className="bg-slate-100/80 dark:bg-slate-800/60 rounded-xl p-3 flex flex-col gap-2 border border-slate-900/5 dark:border-white/5 mt-1">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider pl-1">
                         Progress

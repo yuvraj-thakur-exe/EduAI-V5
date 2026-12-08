@@ -13,6 +13,12 @@ let isPgConnected = false;
 let lastPgError: string | null = null;
 
 export async function connectPostgres(): Promise<boolean> {
+  if (!config.postgres.host) {
+    lastPgError = "PG_HOST not configured; using persistent local relational store";
+    console.log("[PostgreSQL] PG_HOST not set; skipping remote Postgres connection.");
+    return false;
+  }
+
   try {
     pool = new Pool({
       host: config.postgres.host,
@@ -29,7 +35,6 @@ export async function connectPostgres(): Promise<boolean> {
     lastPgError = null;
     console.log(`[PostgreSQL] Connected successfully to database: ${config.postgres.database}`);
 
-    // Auto-apply schema migrations
     try {
       const schemaPath = path.resolve(__dirname, "./schema.sql");
       if (fs.existsSync(schemaPath)) {
@@ -47,7 +52,7 @@ export async function connectPostgres(): Promise<boolean> {
   } catch (error: any) {
     isPgConnected = false;
     lastPgError = error.message;
-    console.warn("⚠️  [PostgreSQL] Connection not established:", error.message);
+    console.warn("[PostgreSQL] Connection unavailable, continuing with local store:", error.message);
     return false;
   }
 }
@@ -59,7 +64,7 @@ export function getPgPool(): pkg.Pool | null {
 export function getPgStatus() {
   return {
     connected: isPgConnected,
-    host: config.postgres.host,
+    host: config.postgres.host || null,
     database: config.postgres.database,
     error: lastPgError,
   };

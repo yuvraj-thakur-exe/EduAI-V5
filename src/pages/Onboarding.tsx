@@ -54,7 +54,7 @@ const Onboarding = () => {
       });
       // Set onboarded status to true
       setOnboarded(true);
-      toast.success(`Welcome to MARKS, ${name}!`);
+      toast.success(`Welcome to Entrance Arena, ${name}!`);
       navigate("/app");
     } catch (err) {
       console.error(err);
@@ -76,7 +76,7 @@ const Onboarding = () => {
       </div>
       <div className="space-y-3">
         <h2 className="text-4xl font-black tracking-tight text-slate-900 dark:text-white uppercase">
-          Welcome to <span className="text-brand">MARKS</span>
+          Welcome to <span className="text-brand">Entrance Arena</span>
         </h2>
         <p className="text-slate-500 dark:text-slate-400 text-lg max-w-sm mx-auto leading-relaxed">
           Your premium, curriculum-aligned exam preparation and smart revision assistant.
@@ -290,11 +290,11 @@ const Onboarding = () => {
       {/* Top Header / Progress Indicator */}
       <header className="w-full max-w-md flex items-center justify-between pt-4 relative z-10">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-brand rounded-lg flex items-center justify-center text-white font-bold font-sans tracking-tight text-lg shadow-md">
-            M
+          <div className="w-8 h-8 bg-brand rounded-lg flex items-center justify-center text-white font-bold font-sans tracking-tight text-xs shadow-md">
+            EA
           </div>
           <span className="font-bold tracking-wider text-slate-900 dark:text-white text-sm">
-            MARKS
+            Entrance Arena
           </span>
         </div>
         <div className="flex items-center gap-1.5">

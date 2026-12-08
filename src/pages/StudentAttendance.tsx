@@ -50,43 +50,43 @@ export default function StudentAttendance({ onBack }: Props) {
   }, [records, user?.uid]);
 
   return (
-    <div className="min-h-screen bg-slate-900 p-4">
-      <button onClick={onBack} className="flex items-center gap-2 text-slate-400 hover:text-white mb-5 text-sm">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 p-4 pb-24">
+      <button onClick={onBack} className="flex items-center gap-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white mb-5 text-sm">
         <ArrowLeft size={16} /> Back
       </button>
 
       <div className="flex items-center gap-2 mb-5">
         <CalendarCheck className="text-brand" size={22} />
-        <h1 className="text-xl font-bold text-white">My Attendance</h1>
+        <h1 className="text-xl font-bold text-slate-900 dark:text-white">My Attendance</h1>
       </div>
 
       {/* Summary cards */}
       <div className="grid grid-cols-4 gap-3 mb-5">
         {[
-          { label: "Present", val: stats.present, color: "text-emerald-400" },
-          { label: "Absent",  val: stats.absent,  color: "text-red-400" },
-          { label: "Late",    val: stats.late,     color: "text-amber-400" },
+          { label: "Present", val: stats.present, color: "text-emerald-500 dark:text-emerald-400" },
+          { label: "Absent",  val: stats.absent,  color: "text-red-500 dark:text-red-400" },
+          { label: "Late",    val: stats.late,    color: "text-amber-500 dark:text-amber-400" },
           { label: "Rate",    val: `${stats.pct}%`, color: "text-brand" },
         ].map((s, i) => (
           <motion.div key={s.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-            className="bg-white/5 border border-white/10 rounded-xl p-3 text-center">
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-center">
             <p className={`text-xl font-extrabold ${s.color}`}>{s.val}</p>
-            <p className="text-xs text-slate-400 mt-0.5">{s.label}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{s.label}</p>
           </motion.div>
         ))}
       </div>
 
       {/* Weekly trend chart */}
       {weeklyData.length > 1 && (
-        <div className="bg-white/5 border border-white/10 rounded-xl p-4 mb-5">
-          <p className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-1.5">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl p-4 mb-5">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3 flex items-center gap-1.5">
             <TrendingUp size={14} className="text-brand" /> Weekly attendance %
           </p>
           <div className="h-40">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height={160} minWidth={1}>
               <BarChart data={weeklyData}>
-                <XAxis dataKey="week" fontSize={10} stroke="#475569" />
-                <Tooltip formatter={(v: any) => `${v}%`} contentStyle={{ background: "#0f172a", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8 }} />
+                <XAxis dataKey="week" fontSize={10} stroke="#64748b" />
+                <Tooltip formatter={(v: any) => `${v}%`} contentStyle={{ backgroundColor: "#0f172a", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 8, color: "#f8fafc" }} itemStyle={{ color: "#f8fafc" }} />
                 <Bar dataKey="pct" fill="#ff6b00" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -95,8 +95,8 @@ export default function StudentAttendance({ onBack }: Props) {
       )}
 
       {/* Day-by-day calendar grid */}
-      <div className="bg-white/5 border border-white/10 rounded-xl p-4">
-        <p className="text-sm font-medium text-slate-300 mb-3">Last {records.length} sessions</p>
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl p-4">
+        <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">Last {records.length} sessions</p>
         {loading && <p className="text-xs text-slate-500">Loading…</p>}
         {!loading && records.length === 0 && (
           <p className="text-sm text-slate-500">No attendance recorded yet.</p>

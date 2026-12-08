@@ -38,7 +38,7 @@ const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
   return (
     <div className="w-full bg-slate-50/50 dark:bg-slate-800/50 border border-slate-900/10 dark:border-white/10 rounded-2xl overflow-hidden focus-within:border-brand/50 transition-colors">
-      <div className="flex items-center gap-2 p-2 border-b border-slate-900/10 dark:border-white/10 bg-white/5 dark:bg-slate-900/50">
+      <div className="flex items-center gap-2 p-2 border-b border-slate-900/10 dark:border-white/10 bg-slate-100/80 dark:bg-slate-800/60">
         <button
           type="button"
           onClick={() => insertText("**","**")}
@@ -55,7 +55,7 @@ const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         >
           <Italic size={16} />
         </button>
-        <div className="w-px h-4 bg-white/10 dark:bg-slate-900/10 mx-1" />
+        <div className="w-px h-4 bg-slate-200/70 dark:bg-white/10 mx-1" />
         <button
           type="button"
           onClick={() => insertText("-")}

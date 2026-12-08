@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
-import { doc, setDoc, getDoc } from "firebase/firestore";
-import { db } from "../../firebase";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db } from "../../firebase";
 import { dataService } from "../../services/dataService";
 import { useUser } from "../../context/UserContext";
 import { toast } from "sonner";
 import { Plus, PencilLine } from "lucide-react";
 import CsvImportPanel from "../../components/shared/CsvImportPanel";
+import {
+  CANONICAL_EXAMS,
+  CANONICAL_SUBJECTS,
+  normalizeDifficulty,
+  normalizeExamCode,
+  normalizeSubjectName,
+} from "../../utils/examNormalization";
 
-const SUBJECTS = ["Physics", "Chemistry", "Maths", "Biology"];
 const DIFFICULTIES = ["Easy", "Medium", "Hard"] as const;
 
 export default function UploadQuestions() {
@@ -16,7 +22,10 @@ export default function UploadQuestions() {
   const [requireReview, setRequireReview] = useState(false);
 
   useEffect(() => {
-    getDoc(doc(db, "platform", "config")).then((snap) => setRequireReview(!!(snap.exists() && (snap.data() as any).requireQuestionReview)));
+    if (!auth.currentUser) return;
+    getDoc(doc(db, "platform", "config"))
+      .then((snap) => setRequireReview(!!(snap.exists() && (snap.data() as any).requireQuestionReview)))
+      .catch(() => {});
   }, []);
 
   const extraFields = requireReview
@@ -48,9 +57,10 @@ export default function UploadQuestions() {
 }
 
 function ManualForm({ extraFields, requireReview }: { extraFields: Record<string, any>; requireReview: boolean }) {
-  const [subject, setSubject] = useState("Physics");
+  const [subject, setSubject] = useState("Mathematics");
   const [chapter, setChapter] = useState("");
   const [difficulty, setDifficulty] = useState<typeof DIFFICULTIES[number]>("Medium");
+  const [questionType, setQuestionType] = useState<"Single Correct" | "Multiple Correct" | "Numerical">("Single Correct");
   const [text, setText] = useState("");
   const [options, setOptions] = useState(["", "", "", ""]);
   const [correctAnswer, setCorrectAnswer] = useState(0);
@@ -73,15 +83,18 @@ function ManualForm({ extraFields, requireReview }: { extraFields: Record<string
       const id = Date.now();
       await dataService.saveQuestion({
         id,
-        subject,
-        chapter,
-        topic: topic || chapter,
-        difficulty,
-        text,
-        options,
+        subject: normalizeSubjectName(subject),
+        chapter: chapter.trim(),
+        topic: (topic || chapter).trim(),
+        difficulty: normalizeDifficulty(difficulty),
+        type: questionType,
+        text: text.trim(),
+        options: options.map((o) => o.trim()),
         correctAnswer,
-        solution,
-        exam,
+        solution: solution.trim(),
+        exam: normalizeExamCode(exam),
+        language,
+        tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
         ...extraFields,
       });
 
@@ -94,14 +107,28 @@ function ManualForm({ extraFields, requireReview }: { extraFields: Record<string
 
   return (
     <div className="space-y-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl p-5">
-      <div className="grid grid-cols-3 gap-3">
-        <select value={subject} onChange={(e) => setSubject(e.target.value)} className="input">{SUBJECTS.map((s) => <option key={s}>{s}</option>)}</select>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <select value={exam} onChange={(e) => setExam(e.target.value)} className="input">
-          <option value="JEE_MAIN">JEE Main</option><option value="JEE_ADV">JEE Advanced</option><option value="NEET">NEET</option><option value="School">School</option>
+          {CANONICAL_EXAMS.map((ex) => (
+            <option key={ex.code} value={ex.code}>{ex.label}</option>
+          ))}
         </select>
-        <select value={difficulty} onChange={(e) => setDifficulty(e.target.value as any)} className="input">{DIFFICULTIES.map((d) => <option key={d}>{d}</option>)}</select>
+        <select value={subject} onChange={(e) => setSubject(e.target.value)} className="input">
+          {CANONICAL_SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <select value={difficulty} onChange={(e) => setDifficulty(e.target.value as any)} className="input">
+          {DIFFICULTIES.map((d) => <option key={d}>{d}</option>)}
+        </select>
+        <select value={questionType} onChange={(e) => setQuestionType(e.target.value as any)} className="input">
+          <option value="Single Correct">Single Correct</option>
+          <option value="Multiple Correct">Multiple Correct</option>
+          <option value="Numerical">Numerical</option>
+        </select>
       </div>
-      <input className="input w-full" placeholder="Chapter (e.g. Rotation)" value={chapter} onChange={(e) => setChapter(e.target.value)} />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <input className="input w-full" placeholder="Chapter (e.g. Complex Numbers, Rotation)" value={chapter} onChange={(e) => setChapter(e.target.value)} />
+        <input className="input w-full" placeholder="Sub-topic / Tag (optional)" value={topic} onChange={(e) => setTopic(e.target.value)} />
+      </div>
       <textarea className="input w-full" rows={3} placeholder="Question text" value={text} onChange={(e) => setText(e.target.value)} />
       {options.map((opt, i) => (
         <div key={i} className="flex items-center gap-2">

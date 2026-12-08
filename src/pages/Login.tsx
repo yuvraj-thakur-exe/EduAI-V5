@@ -10,6 +10,7 @@ import {
   Sparkles,
   AlertCircle,
   CheckCircle2,
+  ShieldCheck,
 } from "lucide-react";
 import { useUser } from "../context/UserContext";
 import { normalizeRole, ROLE_HOME } from "../utils/roles";
@@ -156,18 +157,18 @@ const Login = () => {
         {/* Brand Header */}
         <div className="text-center mb-8">
           <Link to="/" className="inline-flex items-center gap-2.5 mb-4 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand to-amber-400 flex items-center justify-center text-white font-black text-xl shadow-lg shadow-brand/20 group-hover:scale-105 transition-transform">
-              E
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand to-amber-400 flex items-center justify-center text-white font-black text-base shadow-lg shadow-brand/20 group-hover:scale-105 transition-transform">
+              EA
             </div>
             <span className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Edu<span className="text-brand">AI</span>
+              Entrance <span className="text-brand">Arena</span>
             </span>
           </Link>
           <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
             Welcome Back
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1.5 text-sm">
-            Sign in to continue your JEE & NEET preparation
+            Sign in to continue your GATE, JEE &amp; NEET preparation
           </p>
         </div>
 
@@ -338,7 +339,8 @@ const Login = () => {
               disabled={loading}
               className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-rose-500/50 hover:border-rose-500 bg-rose-500/5 hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 font-semibold text-xs transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer"
             >
-              <span>🛡️ Admin Portal</span>
+              <ShieldCheck size={14} />
+              <span>Admin Portal</span>
             </button>
           </div>
         </div>

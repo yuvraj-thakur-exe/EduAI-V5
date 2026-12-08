@@ -6,12 +6,11 @@ import {
   Target,
   Clock,
   Zap,
-  CheckCircle2,
-  XCircle,
-  MinusCircle,
   BarChart3,
   PieChart,
   BookOpen,
+  BookMarked,
+  Award,
 } from "lucide-react";
 import { SubjectType } from "./types";
 import {
@@ -28,12 +27,14 @@ import {
 } from "recharts";
 import { useUser } from "../../context/UserContext";
 import { getTestReports } from "../../utils/analysis";
+import { evaluateTestResults, isAnswerProvided, isQuestionCorrect } from "../../utils/scoring";
 
 interface TestReportProps {
   results: any;
   onBack: () => void;
   onViewSolutions: () => void;
   onViewAnalysis?: () => void;
+  onViewMistakes?: () => void;
   onReattempt?: () => void;
 }
 
@@ -42,63 +43,71 @@ const TestReport: React.FC<TestReportProps> = ({
   onBack,
   onViewSolutions,
   onViewAnalysis,
+  onViewMistakes,
   onReattempt,
 }) => {
   const [activeTab, setActiveTab] = useState<"Overall" | SubjectType>("Overall");
   const { theme } = useUser();
 
-  // Calculate stats
   const filteredQuestions =
     activeTab === "Overall"
       ? results.questions
       : results.questions.filter((q: any) => q.subject === activeTab);
 
-  const totalQuestions = filteredQuestions.length;
-  const attempted = filteredQuestions.filter(
-    (q: any) => results.answers[q.id] !== undefined,
-  ).length;
-  const correct = filteredQuestions.filter(
-    (q: any) => String(results.answers[q.id]) === String(q.correctAnswer),
-  ).length;
-  const incorrect = attempted - correct;
-  const accuracy = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
-  const score = correct * 4 - incorrect * 1; // Assuming +4, -1 marking
+  const stats = evaluateTestResults(
+    filteredQuestions,
+    results.answers || {},
+    results.markedForReview || [],
+    results.questionTimes || {}
+  );
+
+  const {
+    totalQuestions,
+    attempted,
+    correct,
+    incorrect,
+    score,
+    maxScore,
+    accuracy,
+    timeCorrectSec,
+    timeIncorrectSec,
+    timeUnattemptedSec,
+  } = stats;
+
+  const totalQTime = Math.max(1, timeCorrectSec + timeIncorrectSec + timeUnattemptedSec);
+  const correctTimePct = Math.round((timeCorrectSec / totalQTime) * 100);
+  const incorrectTimePct = Math.round((timeIncorrectSec / totalQTime) * 100);
+  const unattemptedTimePct = Math.max(0, 100 - correctTimePct - incorrectTimePct);
 
   const subjects = Array.from(
-    new Set(results.questions.map((q: any) => q.subject)),
+    new Set(results.questions.map((q: any) => q.subject))
   ) as SubjectType[];
 
   const subjectBreakdownData = subjects.map((sub) => {
-    const questions = results.questions.filter((q: any) => q.subject === sub);
-    const attemptedQ = questions.filter(
-      (q: any) => results.answers[q.id] !== undefined,
-    ).length;
-    const correctQ = questions.filter(
-      (q: any) => String(results.answers[q.id]) === String(q.correctAnswer),
-    ).length;
-    const incorrectQ = attemptedQ - correctQ;
-    const unattemptedQ = questions.length - attemptedQ;
+    const qs = results.questions.filter((q: any) => q.subject === sub);
+    const attQ = qs.filter((q: any) => isAnswerProvided(results.answers?.[q.id])).length;
+    const corQ = qs.filter((q: any) => isQuestionCorrect(q, results.answers?.[q.id])).length;
+    const incQ = attQ - corQ;
+    const unattQ = qs.length - attQ;
     return {
       name: sub,
-      Correct: correctQ,
-      Incorrect: incorrectQ,
-      Unattempted: unattemptedQ,
+      Correct: corQ,
+      Incorrect: incQ,
+      Unattempted: unattQ,
     };
   });
 
-  // Load real historical test reports
   const allReports = getTestReports();
   const sortedReports = [...allReports].sort(
     (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
   );
 
   const now = Date.now();
-  const currentScore = score;
   const isAlreadySaved = sortedReports.some(
-    (r) => Math.abs(now - new Date(r.date).getTime()) < 15000 && r.score === currentScore
+    (r) => Math.abs(now - new Date(r.date).getTime()) < 15000 && r.score === score
   );
 
-  let finalReports = [...sortedReports];
+  const finalReports = [...sortedReports];
   if (!isAlreadySaved) {
     finalReports.push({
       id: "current",
@@ -110,15 +119,13 @@ const TestReport: React.FC<TestReportProps> = ({
       wrong: incorrect,
       skipped: totalQuestions - attempted,
       total: totalQuestions,
-      score: currentScore,
+      score,
       timeTaken: results.timeSpent,
       date: new Date().toISOString(),
     });
   }
 
-  const reportsToShow = finalReports.slice(-6);
-
-  let trendData = reportsToShow.map((r, index) => ({
+  let trendData = finalReports.slice(-6).map((r, index) => ({
     name: `Test ${index + 1}`,
     accuracy: r.total > 0 ? Math.round((r.correct / r.total) * 100) : 0,
   }));
@@ -133,15 +140,13 @@ const TestReport: React.FC<TestReportProps> = ({
   const gridStroke = theme === "dark" ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)";
   const labelColor = theme === "dark" ? "#94a3b8" : "#475569";
 
-  const StatCard = ({ icon: Icon, label, value, color }: any) => (
+  const MetricTile = ({ icon: Icon, label, value, color }: any) => (
     <div className="bg-slate-50/40 dark:bg-slate-800/40 p-5 rounded-3xl border border-slate-900/5 dark:border-white/5 flex flex-col items-center text-center">
-      <div
-        className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${color}`}
-      >
+      <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${color}`}>
         <Icon size={20} />
       </div>
       <div className="text-lg font-black">{value}</div>
-      <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
+      <div className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
         {label}
       </div>
     </div>
@@ -149,7 +154,6 @@ const TestReport: React.FC<TestReportProps> = ({
 
   return (
     <div className="min-h-screen bg-white dark:bg-slate-900 text-slate-900 dark:text-white pb-24">
-      {/* Header */}
       <header className="px-6 pt-8 pb-4 sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg z-40">
         <div className="flex items-center gap-4 mb-6">
           <button
@@ -159,16 +163,19 @@ const TestReport: React.FC<TestReportProps> = ({
             <ArrowLeft size={24} />
           </button>
           <div className="flex-1 min-w-0">
-            <h1 className="text-xl font-bold truncate">
-              {results.name ||"Report Card"}
-            </h1>
+            <h1 className="text-xl font-bold truncate">{results.name || "Report Card"}</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              Test Analysis
+              Test Performance Analysis
             </p>
           </div>
+          {results.percentile !== undefined && (
+            <div className="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-500 text-xs font-bold flex items-center gap-1.5">
+              <Award size={14} />
+              <span>{results.percentile}%ile · #{results.rank}</span>
+            </div>
+          )}
         </div>
 
-        {/* Tabs */}
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2">
           {["Overall", ...subjects].map((tab) => (
             <button
@@ -176,8 +183,8 @@ const TestReport: React.FC<TestReportProps> = ({
               onClick={() => setActiveTab(tab as any)}
               className={`px-6 py-2.5 rounded-full text-sm font-bold whitespace-nowrap transition-all border ${
                 activeTab === tab
-                  ?"bg-brand border-brand text-slate-900 shadow-lg shadow-brand/20"
-                  :"bg-slate-50 dark:bg-slate-800 border-slate-900/5 dark:border-white/5 text-slate-500 dark:text-slate-400"
+                  ? "bg-brand border-brand text-slate-900 shadow-lg shadow-brand/20"
+                  : "bg-slate-50 dark:bg-slate-800 border-slate-900/5 dark:border-white/5 text-slate-500 dark:text-slate-400"
               }`}
             >
               {tab}
@@ -186,296 +193,188 @@ const TestReport: React.FC<TestReportProps> = ({
         </div>
       </header>
 
-      <main className="px-6 mt-6 space-y-6">
-        {/* Score Banner */}
+      <main className="px-6 mt-6 space-y-6 max-w-4xl mx-auto">
         <motion.div
-          initial={{ scale: 0.9, opacity: 0 }}
+          initial={{ scale: 0.96, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           className="bg-gradient-to-br from-brand to-indigo-600 p-8 rounded-[2.5rem] text-center relative overflow-hidden shadow-2xl shadow-brand/20"
         >
           <div className="relative z-10">
-            <div className="text-sm font-bold text-white/70 uppercase tracking-widest mb-2">
+            <div className="text-sm font-bold text-white/80 uppercase tracking-widest mb-2">
               Marks Obtained
             </div>
             <div className="text-6xl font-black mb-2 text-white">{score}</div>
-            <div className="text-sm font-bold text-white/90">
-              Out of {totalQuestions * 4}
-            </div>
+            <div className="text-sm font-bold text-white/90">Out of {maxScore}</div>
           </div>
-          <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-white/10 dark:bg-slate-900/10 rounded-full blur-3xl" />
-          <div className="absolute -left-10 -top-10 w-40 h-40 bg-white/10 dark:bg-slate-900/10 rounded-full blur-3xl" />
         </motion.div>
 
-        {/* Stats Grid */}
         <div className="grid grid-cols-3 gap-3">
-          <StatCard
+          <MetricTile
             icon={Target}
             label="Attempted"
             value={`${attempted}/${totalQuestions}`}
             color="bg-blue-500/10 text-blue-500"
           />
-          <StatCard
+          <MetricTile
             icon={Zap}
             label="Accuracy"
             value={`${accuracy}%`}
             color="bg-orange-500/10 text-orange-500"
           />
-          <StatCard
+          <MetricTile
             icon={Clock}
             label="Time Taken"
-            value={`${Math.floor(results.timeSpent / 60)}m`}
+            value={`${Math.floor((results.timeSpent || 0) / 60)}m ${(results.timeSpent || 0) % 60}s`}
             color="bg-emerald-500/10 text-emerald-500"
           />
         </div>
 
-        {/* Accuracy Trend Chart */}
-        {activeTab ==="Overall" && (
-          <div className="bg-slate-50/40 dark:bg-slate-800/40 p-6 rounded-[2rem] border border-slate-900/5 dark:border-white/5">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="font-bold flex items-center gap-2">
-                <BarChart3 size={18} className="text-brand" />
-                Accuracy Trend
-              </h3>
-            </div>
-            <div className="h-56 w-full -ml-4">
-              <ResponsiveContainer
-                width="100%"
-                height="100%"
-                minWidth={1}
-                minHeight={1}
-              >
-                <LineChart
-                  data={trendData}
-                  margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke={gridStroke}
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="name"
-                    tick={{ fill: labelColor, fontSize: 12 }}
-                    axisLine={false}
-                    tickLine={false}
-                    dy={10}
-                  />
-                  <YAxis
-                    tick={{ fill: labelColor, fontSize: 12 }}
-                    domain={[0, 100]}
-                    axisLine={false}
-                    tickLine={false}
-                    dx={-10}
-                    tickFormatter={(val) => `${val}%`}
-                  />
+        {activeTab === "Overall" && (
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-[2rem] border border-slate-200 dark:border-white/10 shadow-sm">
+            <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 mb-6">
+              <BarChart3 size={18} className="text-brand" />
+              Accuracy Trend
+            </h3>
+            <div className="h-56 w-full min-w-0 -ml-4">
+              <ResponsiveContainer width="99%" height={224} minWidth={1} minHeight={200}>
+                <LineChart data={trendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="name" tick={{ fill: labelColor, fontSize: 12 }} axisLine={false} tickLine={false} dy={10} />
+                  <YAxis tick={{ fill: labelColor, fontSize: 12 }} domain={[0, 100]} axisLine={false} tickLine={false} dx={-10} tickFormatter={(val) => `${val}%`} />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: theme === "dark" ? "#1e293b" : "#ffffff",
-                      border: theme === "dark" ? "1px solid rgba(255,255,255,0.1)" : "1px solid rgba(0,0,0,0.1)",
-                      borderRadius: "12px",
-                      color: theme === "dark" ? "#ffffff" : "#0f172a",
-                      boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.15)",
-                    }}
-                    itemStyle={{ fontSize: "14px", fontWeight: "bold", color: theme === "dark" ? "#ffffff" : "#0f172a" }}
-                    formatter={(value: any) => [
-                      `${Math.round(Number(value))}%`,
-                      "Accuracy",
-                    ]}
+                    contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: "12px", color: "var(--card-foreground)" }}
+                    itemStyle={{ color: "var(--card-foreground)" }}
+                    labelStyle={{ color: "var(--muted-foreground)" }}
+                    formatter={(value: any) => [`${Math.round(Number(value))}%`, "Accuracy"]}
                   />
-                  <Line
-                    type="monotone"
-                    dataKey="accuracy"
-                    stroke="#3b82f6"
-                    strokeWidth={3}
-                    dot={{
-                      r: 4,
-                      fill: theme === "dark" ? "#1e293b" : "#ffffff",
-                      strokeWidth: 2,
-                      stroke: "#3b82f6",
-                    }}
-                    activeDot={{
-                      r: 6,
-                      fill: "#3b82f6",
-                      stroke: "#fff",
-                      strokeWidth: 2,
-                    }}
-                  />
+                  <Line type="monotone" dataKey="accuracy" stroke="#3b82f6" strokeWidth={3} dot={{ r: 4 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           </div>
         )}
 
-        {/* Subject Breakdown Chart */}
-        {activeTab ==="Overall" && subjects.length > 1 && (
-          <div className="bg-slate-50/40 dark:bg-slate-800/40 p-6 rounded-[2rem] border border-slate-900/5 dark:border-white/5">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="font-bold flex items-center gap-2">
-                <PieChart size={18} className="text-brand" />
-                Subject Breakdown
-              </h3>
-            </div>
-            <div className="h-64 w-full -ml-4">
-              <ResponsiveContainer
-                width="100%"
-                height="100%"
-                minWidth={1}
-                minHeight={1}
-              >
-                <BarChart
-                  data={subjectBreakdownData}
-                  margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="rgba(255,255,255,0.05)"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="name"
-                    tick={{ fill:"#64748b", fontSize: 12 }}
-                    axisLine={false}
-                    tickLine={false}
-                    dy={10}
-                  />
-                  <YAxis
-                    tick={{ fill:"#64748b", fontSize: 12 }}
-                    axisLine={false}
-                    tickLine={false}
-                    dx={-10}
-                  />
+        {activeTab === "Overall" && subjects.length > 1 && (
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-[2rem] border border-slate-200 dark:border-white/10 shadow-sm">
+            <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 mb-6">
+              <PieChart size={18} className="text-brand" />
+              Subject Breakdown
+            </h3>
+            <div className="h-64 w-full min-w-0 -ml-4">
+              <ResponsiveContainer width="99%" height={256} minWidth={1} minHeight={220}>
+                <BarChart data={subjectBreakdownData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="name" tick={{ fill: labelColor, fontSize: 12 }} axisLine={false} tickLine={false} dy={10} />
+                  <YAxis tick={{ fill: labelColor, fontSize: 12 }} axisLine={false} tickLine={false} dx={-10} />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor:"#1e293b",
-                      border:"1px solid rgba(255,255,255,0.1)",
-                      borderRadius:"12px",
-                      color:"#fff",
-                    }}
-                    itemStyle={{ fontSize:"14px", fontWeight:"bold" }}
-                    cursor={{ fill:"rgba(255,255,255,0.02)" }}
+                    contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: "12px", color: "var(--card-foreground)" }}
+                    itemStyle={{ color: "var(--card-foreground)" }}
+                    labelStyle={{ color: "var(--muted-foreground)" }}
                   />
-                  <Legend
-                    iconType="circle"
-                    wrapperStyle={{ fontSize:"12px", paddingTop:"20px" }}
-                  />
-                  <Bar
-                    dataKey="Correct"
-                    stackId="a"
-                    fill="#10b981"
-                    radius={[0, 0, 4, 4]}
-                    barSize={32}
-                  />
+                  <Legend iconType="circle" wrapperStyle={{ fontSize: "12px", paddingTop: "20px" }} />
+                  <Bar dataKey="Correct" stackId="a" fill="#10b981" barSize={32} />
                   <Bar dataKey="Incorrect" stackId="a" fill="#ef4444" />
-                  <Bar
-                    dataKey="Unattempted"
-                    stackId="a"
-                    fill="#64748b"
-                    radius={[4, 4, 0, 0]}
-                  />
+                  <Bar dataKey="Unattempted" stackId="a" fill="#64748b" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
         )}
 
-        {/* Attempt Analysis Circle View (Retained for Individual Subjects or Overview) */}
-        <div className="bg-slate-50/40 dark:bg-slate-800/40 p-6 rounded-[2rem] border border-slate-900/5 dark:border-white/5">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="font-bold flex items-center gap-2">
-              <Target size={18} className="text-brand" />
-              Attempt Details
-            </h3>
-          </div>
-
+        {/* Attempt Details */}
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-[2rem] border border-slate-200 dark:border-white/10 shadow-sm">
+          <h3 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 mb-6">
+            <Target size={18} className="text-brand" />
+            Attempt Details
+          </h3>
           <div className="flex items-center justify-around py-4">
             <div className="text-center">
               <div className="w-16 h-16 rounded-full border-4 border-emerald-500 flex items-center justify-center mb-2 mx-auto">
                 <span className="text-lg font-bold">{correct}</span>
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">
-                Correct
-              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase">Correct</div>
             </div>
             <div className="text-center">
               <div className="w-16 h-16 rounded-full border-4 border-red-500 flex items-center justify-center mb-2 mx-auto">
                 <span className="text-lg font-bold">{incorrect}</span>
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">
-                Incorrect
-              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase">Incorrect</div>
             </div>
             <div className="text-center">
-              <div className="w-16 h-16 rounded-full border-4 border-slate-200 dark:border-slate-700 flex items-center justify-center mb-2 mx-auto">
-                <span className="text-lg font-bold">
-                  {totalQuestions - attempted}
-                </span>
+              <div className="w-16 h-16 rounded-full border-4 border-slate-300 dark:border-slate-700 flex items-center justify-center mb-2 mx-auto">
+                <span className="text-lg font-bold">{totalQuestions - attempted}</span>
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">
-                Unattempted
-              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase">Unattempted</div>
             </div>
           </div>
         </div>
 
-        {/* Time Spent Analysis */}
+        {/* Real Measured Time Allocation */}
         <div className="bg-slate-50/40 dark:bg-slate-800/40 p-6 rounded-[2rem] border border-slate-900/5 dark:border-white/5">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="font-bold flex items-center gap-2">
-              <Clock size={18} className="text-brand" />
-              Time Allocation
-            </h3>
-          </div>
-
-          <div className="space-y-5">
-            <div className="space-y-2">
+          <h3 className="font-bold flex items-center gap-2 mb-6">
+            <Clock size={18} className="text-brand" />
+            Measured Time Allocation
+          </h3>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
               <div className="flex justify-between text-sm font-bold">
                 <span className="text-emerald-500">Correct Questions</span>
-                <span>{Math.round((results.timeSpent * 0.6) / 60)} mins</span>
+                <span>{Math.floor(timeCorrectSec / 60)}m {timeCorrectSec % 60}s ({correctTimePct}%)</span>
               </div>
-              <div className="h-2.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-500 w-[60%] rounded-full" />
+              <div className="h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${correctTimePct}%` }} />
               </div>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex justify-between text-sm font-bold">
                 <span className="text-red-500">Incorrect Questions</span>
-                <span>{Math.round((results.timeSpent * 0.3) / 60)} mins</span>
+                <span>{Math.floor(timeIncorrectSec / 60)}m {timeIncorrectSec % 60}s ({incorrectTimePct}%)</span>
               </div>
-              <div className="h-2.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
-                <div className="h-full bg-red-500 w-[30%] rounded-full" />
+              <div className="h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                <div className="h-full bg-red-500 rounded-full" style={{ width: `${incorrectTimePct}%` }} />
               </div>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex justify-between text-sm font-bold">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Not Attempted
-                </span>
-                <span>{Math.round((results.timeSpent * 0.1) / 60)} mins</span>
+                <span className="text-slate-500 dark:text-slate-400">Skipped / Unattempted</span>
+                <span>{Math.floor(timeUnattemptedSec / 60)}m {timeUnattemptedSec % 60}s ({unattemptedTimePct}%)</span>
               </div>
-              <div className="h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                <div className="h-full bg-slate-400 dark:bg-slate-500 w-[10%] rounded-full" />
+              <div className="h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div className="h-full bg-slate-400 dark:bg-slate-500 rounded-full" style={{ width: `${unattemptedTimePct}%` }} />
               </div>
             </div>
           </div>
         </div>
 
-        {/* Action Button */}
+        {/* Actions */}
         <div className="space-y-3 pb-6">
           <motion.button
-            whileTap={{ scale: 0.95 }}
+            whileTap={{ scale: 0.98 }}
             onClick={onViewSolutions}
-            className="w-full py-4 bg-slate-50 text-slate-900 dark:text-white font-bold rounded-2xl flex items-center justify-center gap-3 border border-slate-900/5 dark:border-white/5 shadow-xl hover:bg-slate-100 dark:hover:bg-slate-800 dark:bg-slate-700 transition"
+            className="w-full py-4 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-bold rounded-2xl flex items-center justify-center gap-3 border border-slate-200 dark:border-white/10 shadow-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition"
           >
             <BookOpen size={20} />
-            View Solutions
+            View Step-by-Step Solutions
             <ChevronRight size={20} />
           </motion.button>
 
+          {onViewMistakes && incorrect > 0 && (
+            <motion.button
+              whileTap={{ scale: 0.98 }}
+              onClick={onViewMistakes}
+              className="w-full py-4 bg-rose-500/15 text-rose-500 border border-rose-500/30 font-bold rounded-2xl flex items-center justify-center gap-3 hover:bg-rose-500/20 transition"
+            >
+              <BookMarked size={20} />
+              Review {incorrect} Mistake(s) in Mistake Notebook
+              <ChevronRight size={20} />
+            </motion.button>
+          )}
+
           {onReattempt && (
             <motion.button
-              whileTap={{ scale: 0.95 }}
+              whileTap={{ scale: 0.98 }}
               onClick={onReattempt}
-              className="w-full py-4 bg-emerald-600 text-white font-bold rounded-2xl flex items-center justify-center gap-3 shadow-xl shadow-emerald-600/20 hover:bg-emerald-500 transition"
+              className="w-full py-4 bg-emerald-600 text-white font-bold rounded-2xl flex items-center justify-center gap-3 shadow-lg shadow-emerald-600/20 hover:bg-emerald-500 transition"
             >
               <Zap size={20} />
               Reattempt Test
@@ -485,9 +384,9 @@ const TestReport: React.FC<TestReportProps> = ({
 
           {onViewAnalysis && (
             <motion.button
-              whileTap={{ scale: 0.95 }}
+              whileTap={{ scale: 0.98 }}
               onClick={onViewAnalysis}
-              className="w-full py-4 bg-brand text-slate-900 font-bold rounded-2xl flex items-center justify-center gap-3 shadow-xl shadow-brand/20 hover:bg-blue-600 transition"
+              className="w-full py-4 bg-brand text-slate-900 font-bold rounded-2xl flex items-center justify-center gap-3 shadow-lg shadow-brand/20 hover:bg-brand/90 transition"
             >
               <BarChart3 size={20} />
               Full Deep Analysis

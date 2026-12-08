@@ -1,9 +1,11 @@
 import mongoose, { Schema, Document } from "mongoose";
 
 export interface IQuestionResponse {
-  questionId: mongoose.Types.ObjectId;
-  selectedOption?: number; // 0-3
+  questionId: string;
+  selectedOption?: number;
+  selectedOptions?: number[];
   numericalAnswer?: number;
+  confidence?: "sure" | "fifty_fifty" | "guess";
   isCorrect: boolean;
   marksObtained: number;
   timeSpentSeconds: number;
@@ -21,11 +23,12 @@ export interface ISubjectScore {
 }
 
 export interface ITestAttempt extends Document {
-  studentId: string; // Firebase UID or user UUID
+  studentId: string;
   studentName: string;
   studentEmail?: string;
-  examId: mongoose.Types.ObjectId;
+  examId: string;
   examTitle: string;
+  examType?: string;
   responses: IQuestionResponse[];
   totalScore: number;
   maximumMarks: number;
@@ -35,11 +38,11 @@ export interface ITestAttempt extends Document {
   totalTimeSpentSeconds: number;
   rank?: number;
   percentile?: number;
-  subjectBreakdown: {
-    Physics?: ISubjectScore;
-    Chemistry?: ISubjectScore;
-    Mathematics?: ISubjectScore;
-    Biology?: ISubjectScore;
+  subjectBreakdown: Record<string, ISubjectScore>;
+  confidenceBreakdown?: {
+    sure: { total: number; correct: number };
+    fifty_fifty: { total: number; correct: number };
+    guess: { total: number; correct: number };
   };
   submittedAt: Date;
   createdAt: Date;
@@ -51,13 +54,16 @@ const TestAttemptSchema = new Schema<ITestAttempt>(
     studentId: { type: String, required: true, index: true },
     studentName: { type: String, required: true },
     studentEmail: { type: String },
-    examId: { type: Schema.Types.ObjectId, ref: "Exam", required: true, index: true },
+    examId: { type: String, required: true, index: true },
     examTitle: { type: String, required: true },
+    examType: { type: String },
     responses: [
       {
-        questionId: { type: Schema.Types.ObjectId, ref: "Question", required: true },
+        questionId: { type: String, required: true },
         selectedOption: { type: Number },
+        selectedOptions: [{ type: Number }],
         numericalAnswer: { type: Number },
+        confidence: { type: String, enum: ["sure", "fifty_fifty", "guess"] },
         isCorrect: { type: Boolean, required: true },
         marksObtained: { type: Number, required: true },
         timeSpentSeconds: { type: Number, default: 0 },
@@ -77,6 +83,7 @@ const TestAttemptSchema = new Schema<ITestAttempt>(
     rank: { type: Number },
     percentile: { type: Number },
     subjectBreakdown: { type: Schema.Types.Mixed },
+    confidenceBreakdown: { type: Schema.Types.Mixed },
     submittedAt: { type: Date, default: Date.now, index: true },
   },
   {

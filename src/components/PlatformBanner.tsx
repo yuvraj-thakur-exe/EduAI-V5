@@ -13,9 +13,16 @@ export default function PlatformBanner() {
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, "platform", "config"), (snap) => {
-      setConfig(snap.exists() ? (snap.data() as any) : null);
-    });
+    const unsub = onSnapshot(
+      doc(db, "platform", "config"),
+      (snap) => {
+        setConfig(snap.exists() ? (snap.data() as any) : null);
+      },
+      (err) => {
+        console.warn("[PlatformBanner]", err);
+        setConfig(null);
+      }
+    );
     return unsub;
   }, []);
 

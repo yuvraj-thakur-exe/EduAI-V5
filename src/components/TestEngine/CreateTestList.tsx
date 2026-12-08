@@ -131,7 +131,7 @@ const CreateTestList: React.FC<CreateTestListProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-5 mb-6 bg-white/5 dark:bg-slate-900/50 p-3 rounded-2xl border border-slate-900/5 dark:border-white/5 shadow-inner">
+              <div className="flex items-center gap-5 mb-6 bg-slate-100/80 dark:bg-slate-800/60 p-3 rounded-2xl border border-slate-900/5 dark:border-white/5 shadow-inner">
                 <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 font-bold flex-1 justify-center border-r border-slate-900/5 dark:border-white/5">
                   <FileText size={16} className="text-brand" />
                   {test.questionCount}{""}

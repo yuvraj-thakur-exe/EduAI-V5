@@ -6,7 +6,7 @@ import { dataService } from "../../services/dataService";
 import { listInstitutes } from "../../services/institutesDB";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell } from "recharts";
 import StatCard from "../../components/layout/StatCard";
-import { TrendingUp, Users, FileQuestion, ClipboardList, BarChart3 } from "lucide-react";
+import { TrendingUp, Users, FileQuestion, ClipboardList, BarChart3, Trophy } from "lucide-react";
 
 const COLORS = ["#ff6b00","#6366f1","#10b981","#f59e0b","#ef4444","#06b6d4"];
 
@@ -70,8 +70,8 @@ export default function Analytics() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={attemptsByDay}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.15}/>
-                <XAxis dataKey="day" fontSize={10}/><YAxis fontSize={10}/>
-                <Tooltip/>
+                <XAxis dataKey="day" fontSize={10} stroke="#94a3b8"/><YAxis fontSize={10} stroke="#94a3b8"/>
+                <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} labelStyle={{ color: "var(--muted-foreground)" }}/>
                 <Bar dataKey="count" fill="#ff6b00" radius={[4,4,0,0]}/>
               </BarChart>
             </ResponsiveContainer>
@@ -85,7 +85,7 @@ export default function Analytics() {
                 <Pie data={roleBreakdown} dataKey="value" nameKey="name" outerRadius={80} label={({name,percent})=>`${name} ${percent != null ? (percent*100).toFixed(0) : 0}%`} labelLine={false} fontSize={10}>
                   {roleBreakdown.map((_,i)=><Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
                 </Pie>
-                <Tooltip/>
+                <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }}/>
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -93,7 +93,7 @@ export default function Analytics() {
       </div>
 
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl p-4">
-        <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">🏆 Top Performers (All Time)</p>
+        <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3 flex items-center gap-2"><Trophy size={16} className="text-amber-500" /> Top Performers (All Time)</p>
         <div className="space-y-2">
           {topStudents.map((s,i)=>(
             <motion.div key={i} initial={{opacity:0}} animate={{opacity:1}} transition={{delay:i*0.03}}

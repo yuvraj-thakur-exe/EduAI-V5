@@ -101,7 +101,7 @@ export default function InstituteDetail() {
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${tab === t.key ? "border-brand text-brand" : "border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"}`}
+              className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${tab === t.key ? "border-brand text-brand" : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"}`}
             >
               <Icon size={15} /> {t.label}
             </button>
@@ -214,7 +214,7 @@ export default function InstituteDetail() {
                       <Pie data={groupSizeData} dataKey="students" nameKey="name" outerRadius={75} label>
                         {groupSizeData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
                       </Pie>
-                      <Tooltip />
+                      <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} />
                     </PieChart>
                   </ResponsiveContainer>
                 ) : <p className="text-sm text-slate-500">No exam groups yet.</p>}
@@ -228,9 +228,9 @@ export default function InstituteDetail() {
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={avgScoreByGroup}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                      <XAxis dataKey="name" fontSize={11} />
-                      <YAxis fontSize={11} />
-                      <Tooltip />
+                      <XAxis dataKey="name" fontSize={11} stroke="#94a3b8" />
+                      <YAxis fontSize={11} stroke="#94a3b8" />
+                      <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} labelStyle={{ color: "var(--muted-foreground)" }} />
                       <Bar dataKey="avg" fill="#ff6b00" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>

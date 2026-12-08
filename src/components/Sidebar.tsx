@@ -12,7 +12,10 @@ import {
   Dna,
   ChevronRight,
   BookOpen,
-} from"lucide-react";
+  BrainCircuit,
+  Target,
+  Bookmark,
+} from "lucide-react";
 import { useUser } from"../context/UserContext";
 import { useNavigate } from"react-router-dom";
 
@@ -106,7 +109,51 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             </div>
 
             {/* Menu Items */}
-            <div className="flex-1 px-4 py-2 space-y-1">
+            <div className="flex-1 px-4 py-2 space-y-1 overflow-y-auto">
+              <button
+                onClick={() => {
+                  onClose();
+                  navigate("/app/syllabus");
+                }}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors text-slate-900 dark:text-white"
+              >
+                <div className="flex items-center gap-4">
+                  <Target size={20} className="text-brand" />
+                  <span className="text-base font-medium">Syllabus Tracker</span>
+                </div>
+                <ChevronRight size={18} className="text-slate-400" />
+              </button>
+
+              <button
+                onClick={() => {
+                  onClose();
+                  navigate("/app/mistakes");
+                }}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors text-slate-900 dark:text-white"
+              >
+                <div className="flex items-center gap-4">
+                  <BrainCircuit size={20} className="text-amber-500" />
+                  <span className="text-base font-medium">Mistake Notebook</span>
+                </div>
+                <ChevronRight size={18} className="text-slate-400" />
+              </button>
+
+              <button
+                onClick={() => {
+                  onClose();
+                  navigate("/app/formulas");
+                }}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors text-slate-900 dark:text-white"
+              >
+                <div className="flex items-center gap-4">
+                  <Bookmark size={20} className="text-purple-500" />
+                  <span className="text-base font-medium">Formula Bank</span>
+                </div>
+                <ChevronRight size={18} className="text-slate-400" />
+              </button>
+
+              <div className="my-2 border-t border-slate-900/5 dark:border-white/5" />
+
               <button
                 onClick={() => {
                   onClose();
@@ -222,17 +269,15 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             {/* Footer */}
             <div className="p-6 flex items-center justify-between border-t border-slate-900/5 dark:border-white/5">
               <div className="flex items-center gap-2">
-                <div className="w-6 h-6 bg-slate-100 dark:bg-slate-700 rounded flex items-center justify-center">
-                  <span className="text-slate-900 dark:text-white text-[10px] font-bold">
-                    M
-                  </span>
+                <div className="w-6 h-6 bg-brand text-white rounded flex items-center justify-center">
+                  <span className="text-[10px] font-bold">EA</span>
                 </div>
-                <span className="text-slate-500 dark:text-slate-400 font-bold tracking-wider">
-                  MARKS
+                <span className="text-slate-700 dark:text-slate-300 font-bold tracking-wider text-sm">
+                  Entrance Arena
                 </span>
               </div>
-              <span className="text-slate-500 dark:text-slate-400 text-sm">
-                v2.0.3.1 (Beta)
+              <span className="text-slate-500 dark:text-slate-400 text-xs">
+                v3.0
               </span>
             </div>
           </motion.div>

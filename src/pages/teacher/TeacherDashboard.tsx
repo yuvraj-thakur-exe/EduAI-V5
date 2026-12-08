@@ -79,7 +79,7 @@ export default function TeacherDashboard() {
       <div className="flex items-start justify-between">
         <div>
           <motion.h1 initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="text-2xl font-bold text-slate-900 dark:text-white">
-            Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, {user?.name?.split(" ")[0] || "Teacher"} 👋
+            Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, {user?.name?.split(" ")[0] || "Teacher"}
           </motion.h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-sm">{new Date().toLocaleDateString("en-IN", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</p>
         </div>
@@ -146,7 +146,7 @@ export default function TeacherDashboard() {
                     <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{t.title}</p>
                     <p className="text-xs text-slate-400 flex items-center gap-2">
                       <Clock size={10} /> {t.duration}m · {t.questionIds.length}Q · {t.totalMarks}M
-                      {t.scheduledAt && <span>· 📅 {new Date(t.scheduledAt).toLocaleDateString()}</span>}
+                      {t.scheduledAt && <span className="inline-flex items-center gap-1"><CalendarCheck size={10} /> {new Date(t.scheduledAt).toLocaleDateString()}</span>}
                     </p>
                   </div>
                   <span className={`text-[10px] font-bold px-2 py-1 rounded-full shrink-0 ${t.isPublished ? "bg-emerald-500/10 text-emerald-600" : "bg-amber-500/10 text-amber-600"}`}>

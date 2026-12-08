@@ -105,16 +105,16 @@ const SAMPLE_QUESTIONS = [
 ];
 
 const SAMPLE_TEACHERS = [
-  { uid: "demo-teacher-1", name: "Rajesh Kumar", email: "teacher1@demo.eduai.app", role: "teacher", instituteId: DEMO_INSTITUTE_ID, examGroupId: null, points: 0, streak: 0, rank: 1000, onboarded: true },
-  { uid: "demo-teacher-2", name: "Priya Sharma", email: "teacher2@demo.eduai.app", role: "teacher", instituteId: DEMO_INSTITUTE_ID, examGroupId: null, points: 0, streak: 0, rank: 1000, onboarded: true },
+  { uid: "demo-teacher-1", name: "Rajesh Kumar", email: "teacher1@demo.entrancearena.app", role: "teacher", instituteId: DEMO_INSTITUTE_ID, examGroupId: null, points: 0, streak: 0, rank: 1000, onboarded: true },
+  { uid: "demo-teacher-2", name: "Priya Sharma", email: "teacher2@demo.entrancearena.app", role: "teacher", instituteId: DEMO_INSTITUTE_ID, examGroupId: null, points: 0, streak: 0, rank: 1000, onboarded: true },
 ];
 
 const SAMPLE_STUDENTS = [
-  { uid: "demo-student-1", name: "Aryan Singh", email: "student1@demo.eduai.app", role: "user", instituteId: DEMO_INSTITUTE_ID, examGroupId: "group-jee-main", points: 2400, streak: 7, rank: 14, onboarded: true },
-  { uid: "demo-student-2", name: "Kavya Reddy", email: "student2@demo.eduai.app", role: "user", instituteId: DEMO_INSTITUTE_ID, examGroupId: "group-jee-main", points: 1800, streak: 3, rank: 22, onboarded: true },
-  { uid: "demo-student-3", name: "Rohan Mehta", email: "student3@demo.eduai.app", role: "user", instituteId: DEMO_INSTITUTE_ID, examGroupId: "group-neet", points: 3100, streak: 12, rank: 8, onboarded: true },
-  { uid: "demo-student-4", name: "Ananya Iyer", email: "student4@demo.eduai.app", role: "user", instituteId: DEMO_INSTITUTE_ID, examGroupId: "group-neet", points: 950, streak: 1, rank: 45, onboarded: true },
-  { uid: "demo-student-5", name: "Dev Patel", email: "student5@demo.eduai.app", role: "user", instituteId: DEMO_INSTITUTE_ID, examGroupId: "group-jee-adv", points: 4200, streak: 21, rank: 3, onboarded: true },
+  { uid: "demo-student-1", name: "Aryan Singh", email: "student1@demo.entrancearena.app", role: "user", instituteId: DEMO_INSTITUTE_ID, examGroupId: "group-jee-main", points: 2400, streak: 7, rank: 14, onboarded: true },
+  { uid: "demo-student-2", name: "Kavya Reddy", email: "student2@demo.entrancearena.app", role: "user", instituteId: DEMO_INSTITUTE_ID, examGroupId: "group-jee-main", points: 1800, streak: 3, rank: 22, onboarded: true },
+  { uid: "demo-student-3", name: "Rohan Mehta", email: "student3@demo.entrancearena.app", role: "user", instituteId: DEMO_INSTITUTE_ID, examGroupId: "group-neet", points: 3100, streak: 12, rank: 8, onboarded: true },
+  { uid: "demo-student-4", name: "Ananya Iyer", email: "student4@demo.entrancearena.app", role: "user", instituteId: DEMO_INSTITUTE_ID, examGroupId: "group-neet", points: 950, streak: 1, rank: 45, onboarded: true },
+  { uid: "demo-student-5", name: "Dev Patel", email: "student5@demo.entrancearena.app", role: "user", instituteId: DEMO_INSTITUTE_ID, examGroupId: "group-jee-adv", points: 4200, streak: 21, rank: 3, onboarded: true },
 ];
 
 export async function seedDemoData(adminUid: string, adminName: string): Promise<{ created: number; skipped: number }> {
@@ -126,7 +126,7 @@ export async function seedDemoData(adminUid: string, adminName: string): Promise
 
   // Institute
   batch.set(doc(db, "institutes", DEMO_INSTITUTE_ID), {
-    id: DEMO_INSTITUTE_ID, name: "EduAI Demo Institute",
+    id: DEMO_INSTITUTE_ID, name: "Entrance Arena Institute",
     logoURL: "", primaryColor: "#ff6b00",
     tagline: "Excellence in Every Rank", createdAt: Date.now(), createdBy: adminUid,
   });
@@ -153,7 +153,7 @@ export async function seedDemoData(adminUid: string, adminName: string): Promise
 
   // Platform config
   batch.set(doc(db, "platform", "config"), {
-    announcement: "🎉 Welcome to EduAI Demo! Explore all features freely.",
+    announcement: "Welcome to Entrance Arena Demo! Explore GATE, JEE & NEET prep freely.",
     maintenanceMode: false,
     requireQuestionReview: false,
   }, { merge: true });

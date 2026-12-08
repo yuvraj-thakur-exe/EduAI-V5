@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from"react";
 import { motion, AnimatePresence } from"motion/react";
+import { Timer } from "lucide-react";
 
 interface TestCountdownProps {
   onComplete: () => void;
@@ -26,7 +27,9 @@ const TestCountdown: React.FC<TestCountdownProps> = ({ onComplete }) => {
           animate={{ y: 0, opacity: 1 }}
           className="mb-6"
         >
-          <div className="text-4xl">🚀</div>
+          <div className="w-14 h-14 rounded-2xl bg-brand/10 text-brand flex items-center justify-center">
+            <Timer size={28} />
+          </div>
         </motion.div>
 
         <h2 className="text-3xl font-medium mb-2">Grab Your Pen & Paper</h2>

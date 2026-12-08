@@ -35,7 +35,8 @@ import { toast } from "sonner";
 import Scratchpad from "../components/Scratchpad";
 import { useUser } from "../context/UserContext";
 import { db, handleFirestoreError } from "../firebase";
-import { addBookmark, removeBookmark, getBookmarks } from "../utils/firestoreBookmarksDB";
+import { fetchUnifiedBookmarks, toggleUnifiedBookmark } from "../services/bookmarksSync";
+import { submitReportFlag } from "../services/reportsSync";
 import {
   collection,
   query,
@@ -167,15 +168,18 @@ const PracticeMCQScreen = () => {
 
   const subject = location.state?.subject || "Physics";
   const chapter = location.state?.chapterName || "Laws of Motion";
+  const examFilter = location.state?.exam;
 
   useEffect(() => {
     const fetchQuestions = async () => {
       const { getQuestionsForChapter } = await import("../utils/questionBank");
-      const list = getQuestionsForChapter(subject, chapter);
+      const list = getQuestionsForChapter(subject, chapter, examFilter);
       setQuestions(list);
     };
     fetchQuestions();
-  }, [subject, chapter]);
+    window.addEventListener("eduai_questions_changed", fetchQuestions);
+    return () => window.removeEventListener("eduai_questions_changed", fetchQuestions);
+  }, [subject, chapter, examFilter]);
 
   const currentQuestion = questions[currentIndex] || questions[0] || { id: 0, text: "", options: [], correctAnswer: 0, solution: "", communitySolutions: [], subject: "", chapter: "", difficulty: "Easy" };
   const selectedOption = userAnswers[currentQuestion.id] ?? null;
@@ -352,9 +356,12 @@ const PracticeMCQScreen = () => {
       setSelectedTag("Detailed Method");
       setShowAddSolution(false);
     } catch (error) {
-      handleFirestoreError(error,"create","solutions");
+      if (localStorage.getItem("eduai_guest_mode") === "true") {
+        console.warn("Guest mode: could not save community solution to Firestore");
+      } else {
+        handleFirestoreError(error,"create","solutions");
+      }
       console.error("Error adding solution:", error);
-      alert("Failed to add solution. Please try again.");
     } finally {
       setIsUploading(false);
     }
@@ -472,21 +479,23 @@ const PracticeMCQScreen = () => {
   };
 
   const handleReportSolution = async (solutionId: string) => {
-    if (!user || user.uid ==="demo") {
-      alert("Please log in to report solutions.");
-      return;
-    }
     try {
-      await addDoc(collection(db,"reports"), {
+      await submitReportFlag({
+        type: "solution",
+        questionId: String(currentQuestion.id),
         solutionId,
-        reporterId: user.uid,
-        createdAt: Date.now(),
-        status:"pending",
+        questionText: currentQuestion.text,
+        subject: currentQuestion.subject || subject,
+        chapter: currentQuestion.chapter || chapter,
+        exam: examFilter || "Practice",
+        issueType: "Flagged Solution",
+        reporterId: user?.uid || "guest",
+        reporterName: user?.name || "Student",
       });
-      alert("Thank you for reporting. Our team will review this solution.");
+      toast.success("Solution flagged! Admin will review this shortly.");
     } catch (error) {
       console.error("Error reporting solution:", error);
-      alert("Failed to report solution.");
+      toast.error("Failed to report solution.");
     }
   };
 
@@ -528,19 +537,20 @@ const PracticeMCQScreen = () => {
 
   useEffect(() => {
     const fetchBookmarks = async () => {
-      if (user && user.uid !== "demo") {
-        const fetched = await getBookmarks(user.uid);
-        const map: Record<number, boolean> = {};
-        fetched.forEach(b => {
-          if (b.source === source) {
-            map[b.questionId] = true;
-          }
-        });
-        setBookmarked(map);
-      }
+      const fetched = await fetchUnifiedBookmarks(user?.uid);
+      const map: Record<number, boolean> = {};
+      fetched.forEach((b) => {
+        const numId = Number(b.questionId);
+        if (!Number.isNaN(numId)) {
+          map[numId] = true;
+        }
+      });
+      setBookmarked(map);
     };
     fetchBookmarks();
-  }, [user, source]);
+    window.addEventListener("ea_bookmarks_changed", fetchBookmarks);
+    return () => window.removeEventListener("ea_bookmarks_changed", fetchBookmarks);
+  }, [user?.uid, source]);
 
   const isTimerPaused =
     showScratchpad ||
@@ -638,12 +648,12 @@ const PracticeMCQScreen = () => {
 
     // Record attempt, calculate points and save activity via user context
     const timeSpentSeconds = timeSpent[currentQuestion.id] || 0;
-    const chapterId = location.state?.chapterId;
+    const chapterKey = location.state?.chapterName || location.state?.chapterId || chapter;
     const result = await recordQuestionAttempt(
       String(currentQuestion.id),
       isCorrect,
       timeSpentSeconds,
-      chapterId
+      chapterKey
     );
 
     // Update attempts local state
@@ -705,12 +715,13 @@ const PracticeMCQScreen = () => {
     );
     const attemptedCount = correct + incorrect;
     const totalTimeMinutes = Math.round(totalTimeSeconds / 60);
+    const chapterKey = location.state?.chapterName || location.state?.chapterId || chapter;
     await saveActivity(
       correct,
       attemptedCount > 0 ? Math.round((correct / attemptedCount) * 100) : 0,
       totalTimeMinutes,
       totalScore,
-      location.state?.chapterId,
+      chapterKey,
       undefined,
       undefined,
       undefined,
@@ -743,38 +754,27 @@ const PracticeMCQScreen = () => {
   };
 
   const toggleBookmark = async (id: number) => {
-    const isCurrentlyBookmarked = bookmarked[id];
-    const question = questions.find(q => q.id === id);
+    const isCurrentlyBookmarked = !!bookmarked[id];
+    const question = questions.find((q) => q.id === id);
     if (!question) return;
 
     setBookmarked((prev) => ({ ...prev, [id]: !isCurrentlyBookmarked }));
-
-    if (user && user.uid !== "demo") {
-      const bookmarkId = `${source}_${id}`;
-      if (isCurrentlyBookmarked) {
-        try {
-          await removeBookmark(user.uid, bookmarkId);
-        } catch (err) {
-          console.error("Failed to remove bookmark:", err);
-        }
-      } else {
-        try {
-          await addBookmark(user.uid, {
-            id: bookmarkId,
-            questionId: id,
-            subject: question.subject,
-            chapter: question.chapter,
-            difficulty: question.difficulty,
-            text: question.text,
-            options: question.options,
-            correctAnswer: question.correctAnswer,
-            solution: question.solution,
-            source
-          });
-        } catch (err) {
-          console.error("Failed to add bookmark:", err);
-        }
-      }
+    try {
+      const res = await toggleUnifiedBookmark(user?.uid, {
+        questionId: id,
+        subject: question.subject || subject,
+        chapter: question.chapter || chapter,
+        difficulty: question.difficulty || "Medium",
+        text: question.text,
+        options: question.options,
+        correctAnswer: question.correctAnswer,
+        solution: question.solution,
+        source,
+      });
+      toast.success(res.bookmarked ? "Added to Bookmarks & Notebook" : "Removed from Bookmarks");
+    } catch (err) {
+      console.error("Failed to sync bookmark:", err);
+      toast.error("Could not sync bookmark.");
     }
   };
 
@@ -813,7 +813,7 @@ const PracticeMCQScreen = () => {
           </div>
 
           <div className="space-y-4 mb-8">
-            <div className="bg-white/5 dark:bg-slate-900/50 rounded-2xl p-4 flex items-center justify-between border border-slate-900/5 dark:border-white/5">
+            <div className="bg-slate-100/80 dark:bg-slate-800/60 rounded-2xl p-4 flex items-center justify-between border border-slate-900/5 dark:border-white/5">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center">
                   <CheckCircle2 size={20} className="text-emerald-500" />
@@ -828,7 +828,7 @@ const PracticeMCQScreen = () => {
             </div>
 
             {isChapterWisePYQ && dppScore.maxStreak >= 3 && (
-              <div className="bg-white/5 dark:bg-slate-900/50 rounded-2xl p-4 flex items-center justify-between border border-slate-900/5 dark:border-white/5">
+              <div className="bg-slate-100/80 dark:bg-slate-800/60 rounded-2xl p-4 flex items-center justify-between border border-slate-900/5 dark:border-white/5">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-orange-500/20 flex items-center justify-center">
                     <Flame size={20} className="text-orange-500 fill-orange-500" />
@@ -837,13 +837,13 @@ const PracticeMCQScreen = () => {
                     Max Streak
                   </span>
                 </div>
-                <span className="text-xl font-bold text-orange-500 flex items-center gap-1">
-                  {dppScore.maxStreak % 2 === 0 ? dppScore.maxStreak - 1 : dppScore.maxStreak} 🔥
+                <span className="text-xl font-bold text-orange-500 flex items-center gap-1.5">
+                  {dppScore.maxStreak % 2 === 0 ? dppScore.maxStreak - 1 : dppScore.maxStreak} <Flame size={18} className="text-orange-500 fill-orange-500" />
                 </span>
               </div>
             )}
 
-            <div className="bg-white/5 dark:bg-slate-900/50 rounded-2xl p-4 flex items-center justify-between border border-slate-900/5 dark:border-white/5">
+            <div className="bg-slate-100/80 dark:bg-slate-800/60 rounded-2xl p-4 flex items-center justify-between border border-slate-900/5 dark:border-white/5">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-rose-500/20 flex items-center justify-center">
                   <XCircle size={20} className="text-rose-500" />
@@ -857,7 +857,7 @@ const PracticeMCQScreen = () => {
               </span>
             </div>
 
-            <div className="bg-white/5 dark:bg-slate-900/50 rounded-2xl p-4 flex items-center justify-between border border-slate-900/5 dark:border-white/5">
+            <div className="bg-slate-100/80 dark:bg-slate-800/60 rounded-2xl p-4 flex items-center justify-between border border-slate-900/5 dark:border-white/5">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center">
                   <MinusCircle
@@ -1370,11 +1370,11 @@ const PracticeMCQScreen = () => {
                                 setNewSolutionText(e.target.value)
                               }
                               placeholder="Explain how you solved this question..."
-                              className="w-full bg-white/5 dark:bg-slate-900/50 border border-slate-900/10 dark:border-white/10 rounded-xl p-4 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:text-slate-400 focus:outline-none focus:border-blue-500/50 min-h-[120px] resize-none"
+                              className="w-full bg-slate-100/80 dark:bg-slate-800/60 border border-slate-900/10 dark:border-white/10 rounded-xl p-4 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:text-slate-400 focus:outline-none focus:border-blue-500/50 min-h-[120px] resize-none"
                             />
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                               <div className="flex flex-wrap gap-2">
-                                <label className="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 bg-white/5 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300">
+                                <label className="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 bg-slate-100/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300">
                                   <ImageIcon size={14} />
                                   Add Image
                                   <input
@@ -1384,7 +1384,7 @@ const PracticeMCQScreen = () => {
                                     onChange={handleImageUpload}
                                   />
                                 </label>
-                                <div className="w-px h-6 bg-white/10 dark:bg-slate-900/10 mx-1 self-center"></div>
+                                <div className="w-px h-6 bg-slate-200/70 dark:bg-white/10 mx-1 self-center"></div>
                                 {solutionTags.map((tag) => (
                                   <button
                                     key={tag}
@@ -1392,7 +1392,7 @@ const PracticeMCQScreen = () => {
                                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
                                       selectedTag === tag
                                         ?"bg-blue-500/20 text-blue-400 border border-blue-500/30"
-                                        :"bg-white/5 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-slate-800"
+                                        :"bg-slate-100/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-900/5 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-slate-800"
                                     }`}
                                   >
                                     <Tag size={12} />
@@ -1726,7 +1726,7 @@ const PracticeMCQScreen = () => {
                                             }))
                                           }
                                           placeholder="Add a reply..."
-                                          className="flex-1 bg-white/5 dark:bg-slate-900/50 border border-slate-900/10 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:text-slate-400 focus:outline-none focus:border-blue-500/50"
+                                          className="flex-1 bg-slate-100/80 dark:bg-slate-800/60 border border-slate-900/10 dark:border-white/10 rounded-lg px-3 py-1.5 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:text-slate-400 focus:outline-none focus:border-blue-500/50"
                                           onKeyDown={(e) => {
                                             if (e.key ==="Enter")
                                               handleAddReply(sol.id);
@@ -2123,17 +2123,19 @@ const PracticeMCQScreen = () => {
                         return;
                       }
                       try {
-                        await addDoc(collection(db, "reports"), {
+                        await submitReportFlag({
                           type: "question",
-                          questionId: currentQuestion.id,
+                          questionId: String(currentQuestion.id),
                           questionText: currentQuestion.text,
+                          subject: currentQuestion.subject || subject,
+                          chapter: currentQuestion.chapter || chapter,
+                          exam: examFilter || "Practice",
                           issueType: reportIssueType,
                           comments: reportComments,
-                          reporterId: user?.uid || "anonymous",
-                          createdAt: Date.now(),
-                          status: "pending",
+                          reporterId: user?.uid || "guest",
+                          reporterName: user?.name || "Student",
                         });
-                        toast.success("Report submitted successfully. Thank you for your feedback!");
+                        toast.success("Report submitted & synced with Admin Question Bank!");
                         setShowQuestionReportModal(false);
                         setReportIssueType("");
                         setReportComments("");
@@ -2184,11 +2186,11 @@ const PracticeMCQScreen = () => {
               </motion.div>
 
               <h3 className="text-3xl font-black text-white mb-2 tracking-tight">
-                {streakMilestone === 3 && "🔥 ON FIRE!"}
-                {streakMilestone === 5 && "⚡ UNSTOPPABLE!"}
-                {streakMilestone === 7 && "🚀 GODLIKE!"}
-                {streakMilestone === 9 && "👑 LEGENDARY!"}
-                {streakMilestone > 9 && "🏆 INSANE!"}
+                {streakMilestone === 3 && "ON FIRE!"}
+                {streakMilestone === 5 && "UNSTOPPABLE!"}
+                {streakMilestone === 7 && "GODLIKE!"}
+                {streakMilestone === 9 && "LEGENDARY!"}
+                {streakMilestone > 9 && "INSANE!"}
               </h3>
               
               <p className="text-orange-400 font-bold text-lg mb-4">

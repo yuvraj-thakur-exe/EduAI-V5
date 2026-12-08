@@ -13,7 +13,7 @@ const navItems = [
 
 export default function ParentLayout() {
   return (
-    <RoleShell navItems={navItems} roleLabel="Parent Portal" accentColor="from-emerald-500 to-teal-600">
+    <RoleShell navItems={navItems} roleLabel="Parent Portal" accentColor="#10b981">
       <Outlet />
     </RoleShell>
   );

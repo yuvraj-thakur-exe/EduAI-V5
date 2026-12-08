@@ -6,7 +6,7 @@ import { listExamGroups } from "../../services/examGroupsDB";
 import { listRecentAttendance } from "../../services/attendanceDB";
 import type { ExamGroup, AttendanceRecord, AttendanceStatus } from "../../types/schema";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from "recharts";
-import { TrendingUp, Users } from "lucide-react";
+import { TrendingUp, Users, AlertTriangle } from "lucide-react";
 
 export default function AttendanceTrends() {
   const { user } = useUser();
@@ -67,7 +67,7 @@ export default function AttendanceTrends() {
 
       {lowAttendance.length > 0 && (
         <div className="mb-5 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-2">
-          <span className="text-amber-500 shrink-0">⚠</span>
+          <AlertTriangle size={18} className="text-amber-500 shrink-0 mt-0.5" />
           <p className="text-sm text-amber-600 dark:text-amber-400">
             <span className="font-semibold">{lowAttendance.length} student{lowAttendance.length > 1 ? "s" : ""}</span> below 75% — {lowAttendance.map((s) => s.name).join(", ")}.
           </p>
@@ -82,9 +82,9 @@ export default function AttendanceTrends() {
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={dailyRates}>
                   <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                  <XAxis dataKey="date" fontSize={10} />
-                  <YAxis domain={[0, 100]} fontSize={10} unit="%" />
-                  <Tooltip formatter={(v: any) => `${v}%`} />
+                  <XAxis dataKey="date" fontSize={10} stroke="#94a3b8" />
+                  <YAxis domain={[0, 100]} fontSize={10} unit="%" stroke="#94a3b8" />
+                  <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} formatter={(v: any) => `${v}%`} />
                   <Line type="monotone" dataKey="rate" stroke="#ff6b00" strokeWidth={2} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
@@ -98,9 +98,9 @@ export default function AttendanceTrends() {
             {studentRates.length > 0 ? (
               <ResponsiveContainer width="100%" height={Math.max(200, studentRates.length * 28)}>
                 <BarChart layout="vertical" data={studentRates}>
-                  <XAxis type="number" domain={[0, 100]} fontSize={10} unit="%" />
-                  <YAxis dataKey="name" type="category" fontSize={10} width={60} />
-                  <Tooltip formatter={(v: any) => `${v}%`} />
+                  <XAxis type="number" domain={[0, 100]} fontSize={10} unit="%" stroke="#94a3b8" />
+                  <YAxis dataKey="name" type="category" fontSize={10} width={60} stroke="#94a3b8" />
+                  <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} formatter={(v: any) => `${v}%`} />
                   <Bar dataKey="pct" fill="#ff6b00" radius={[0, 4, 4, 0]}
                     label={{ position: "right", fontSize: 10, formatter: (v: any) => `${v}%` }} />
                 </BarChart>

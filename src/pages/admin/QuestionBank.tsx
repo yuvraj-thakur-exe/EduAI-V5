@@ -4,29 +4,46 @@ import { collection, getDocs, doc, deleteDoc, setDoc } from "firebase/firestore"
 import { db } from "../../firebase";
 import { dataService } from "../../services/dataService";
 import type { Question } from "../../utils/questionBank";
-import { Trash2, Pencil, X, Check, FileQuestion, Search, ShieldAlert, ShieldCheck, ShieldX, Plus } from "lucide-react";
+import { Trash2, Pencil, X, Check, FileQuestion, Search, ShieldAlert, ShieldCheck, ShieldX, Plus, Flag, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import StatCard from "../../components/layout/StatCard";
 import { logAudit } from "../../services/auditLogDB";
 import { useUser } from "../../context/UserContext";
+import {
+  CANONICAL_EXAMS,
+  CANONICAL_SUBJECTS,
+  examsMatch,
+  normalizeDifficulty,
+  normalizeExamCode,
+  normalizeSubjectName,
+  subjectsMatch,
+} from "../../utils/examNormalization";
+import {
+  fetchAllReports,
+  updateReportFlagStatus,
+  type UnifiedReport,
+} from "../../services/reportsSync";
 
 export default function QuestionBank() {
   const { user } = useUser();
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [reports, setReports] = useState<UnifiedReport[]>([]);
   const [subject, setSubject] = useState("All");
+  const [examFilter, setExamFilter] = useState("all");
   const [difficulty, setDifficulty] = useState("All");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<Question | null>(null);
-  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "active" | "rejected">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "active" | "rejected" | "reports">("all");
   const [languageFilter, setLanguageFilter] = useState("all");
 
   // Add Question State
   const [isAdding, setIsAdding] = useState(false);
-  const [newSubject, setNewSubject] = useState("Physics");
+  const [newSubject, setNewSubject] = useState("Mathematics");
   const [newChapter, setNewChapter] = useState("");
   const [newDifficulty, setNewDifficulty] = useState<"Easy" | "Medium" | "Hard">("Medium");
   const [newExam, setNewExam] = useState("JEE_MAIN");
+  const [newType, setNewType] = useState<"Single Correct" | "Multiple Correct" | "Numerical">("Single Correct");
   const [newText, setNewText] = useState("");
   const [newOptions, setNewOptions] = useState(["", "", "", ""]);
   const [newCorrectAnswer, setNewCorrectAnswer] = useState(0);
@@ -41,24 +58,39 @@ export default function QuestionBank() {
   };
 
   const load = () => {
-    dataService.getQuestions({ limit: 200 }).then((res) => {
+    dataService.getQuestions({ limit: 500 }).then((res) => {
       setQuestions(res.questions);
     });
+    fetchAllReports().then(setReports).catch(() => {});
   };
-  useEffect(load, []);
+  useEffect(() => {
+    load();
+    const onRefresh = () => load();
+    window.addEventListener("eduai_questions_changed", onRefresh);
+    window.addEventListener("ea_reports_changed", onRefresh);
+    return () => {
+      window.removeEventListener("eduai_questions_changed", onRefresh);
+      window.removeEventListener("ea_reports_changed", onRefresh);
+    };
+  }, []);
 
-  const subjects = useMemo(() => ["All", ...Array.from(new Set(questions.map((q) => q.subject)))], [questions]);
+  const subjects = useMemo(
+    () => ["All", ...Array.from(new Set([...CANONICAL_SUBJECTS, ...questions.map((q) => normalizeSubjectName(q.subject))]))],
+    [questions]
+  );
   const filtered = useMemo(
     () => questions.filter((q) =>
-      (subject === "All" || q.subject === subject) &&
-      (difficulty === "All" || q.difficulty === difficulty) &&
+      (subject === "All" || subjectsMatch(q.subject, subject)) &&
+      (examFilter === "all" || examsMatch(q.exam, examFilter)) &&
+      (difficulty === "All" || normalizeDifficulty(q.difficulty) === difficulty) &&
       (statusFilter === "all" || (statusFilter === "active" ? (q.status ?? "active") === "active" : q.status === statusFilter)) &&
       (languageFilter === "all" || (q as any).language === languageFilter) &&
-      (!search || q.text.toLowerCase().includes(search.toLowerCase()) || q.chapter.toLowerCase().includes(search.toLowerCase())),
+      (!search || q.text.toLowerCase().includes(search.toLowerCase()) || q.chapter.toLowerCase().includes(search.toLowerCase()) || (q.exam || "").toLowerCase().includes(search.toLowerCase())),
     ),
-    [questions, subject, difficulty, search, statusFilter],
+    [questions, subject, examFilter, difficulty, search, statusFilter, languageFilter],
   );
   const pendingCount = questions.filter((q) => q.status === "pending").length;
+  const pendingReportsCount = reports.filter((r) => r.status === "pending").length;
 
   const remove = async (id: number) => {
     await dataService.deleteQuestion(id);
@@ -77,7 +109,11 @@ export default function QuestionBank() {
 
   const toggleSelect = (id: number) => {
     const next = new Set(selected);
-    next.has(id) ? next.delete(id) : next.add(id);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
     setSelected(next);
   };
 
@@ -105,22 +141,35 @@ export default function QuestionBank() {
     const id = Date.now();
     await dataService.saveQuestion({
       id,
-      subject: newSubject,
-      chapter: newChapter,
-      difficulty: newDifficulty,
-      text: newText,
-      options: newOptions,
+      subject: normalizeSubjectName(newSubject),
+      chapter: newChapter.trim(),
+      topic: newChapter.trim(),
+      difficulty: normalizeDifficulty(newDifficulty),
+      type: newType,
+      text: newText.trim(),
+      options: newOptions.map((o) => o.trim()),
       correctAnswer: newCorrectAnswer,
-      solution: newSolution,
-      exam: newExam,
+      solution: newSolution.trim(),
+      exam: normalizeExamCode(newExam),
       status: "active",
-      uploadedBy: user?.uid,
-      uploadedByName: user?.name,
+      uploadedBy: user?.uid || "admin",
+      uploadedByName: user?.name || "Admin",
     });
-    logAudit(user!.uid, user!.name, "question.create", `Created question #${id} in ${newSubject} - ${newChapter}`);
-    toast.success("Question created and published to Question Bank!");
+    logAudit(user?.uid || "admin", user?.name || "Admin", "question.create", `Created question #${id} in ${newExam} · ${newSubject} - ${newChapter}`);
+    toast.success("Question created and synced across Student & Teacher portals!");
     setIsAdding(false);
     resetNewForm();
+    load();
+  };
+
+  const handleResolveReport = async (rep: UnifiedReport, nextStatus: "resolved" | "dismissed") => {
+    await updateReportFlagStatus(
+      rep.id,
+      nextStatus,
+      nextStatus === "resolved" ? `Reviewed by ${user?.name || "Admin"}` : "Dismissed after review"
+    );
+    logAudit(user?.uid || "admin", user?.name || "Admin", `report.${nextStatus}`, `${nextStatus} flag #${rep.id} on Q#${rep.questionId}`);
+    toast.success(nextStatus === "resolved" ? "Report marked resolved." : "Report dismissed.");
     load();
   };
 
@@ -152,32 +201,122 @@ export default function QuestionBank() {
         ))}
       </div>
 
-      <div className="flex gap-1 mt-5 bg-slate-100 dark:bg-white/5 p-1 rounded-xl w-fit">
+      <div className="flex flex-wrap gap-1 mt-5 bg-slate-100 dark:bg-white/5 p-1 rounded-xl w-fit">
         {(["all", "active", "pending", "rejected"] as const).map((s) => (
-          <button key={s} onClick={() => setStatusFilter(s)} className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize ${statusFilter === s ? "bg-white dark:bg-slate-800 text-brand shadow-sm" : "text-slate-500"}`}>
+          <button key={s} onClick={() => setStatusFilter(s)} className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize ${statusFilter === s ? "bg-white dark:bg-slate-800 text-brand shadow-sm" : "text-slate-500 dark:text-slate-400"}`}>
             {s === "all" ? "All" : s}
           </button>
         ))}
+        <button
+          onClick={() => setStatusFilter("reports")}
+          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium ${statusFilter === "reports" ? "bg-white dark:bg-slate-800 text-rose-500 shadow-sm" : "text-slate-500 dark:text-slate-400"}`}
+        >
+          <Flag size={13} /> Flagged Reports
+          {pendingReportsCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-500">
+              {pendingReportsCount}
+            </span>
+          )}
+        </button>
       </div>
 
-      <div className="flex flex-wrap gap-2 mt-3 items-center">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input className="input w-full pl-9" placeholder="Search question or chapter…" value={search} onChange={(e) => setSearch(e.target.value)} />
+      {statusFilter !== "reports" && (
+        <div className="flex flex-wrap gap-2 mt-3 items-center">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input className="input w-full pl-9" placeholder="Search question, chapter, or exam…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          <select className="input" value={examFilter} onChange={(e) => setExamFilter(e.target.value)}>
+            <option value="all">All Exams</option>
+            {CANONICAL_EXAMS.filter((ex) => ex.code !== "ALL").map((ex) => (
+              <option key={ex.code} value={ex.code}>{ex.label}</option>
+            ))}
+          </select>
+          <select className="input" value={subject} onChange={(e) => setSubject(e.target.value)}>
+            {subjects.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <select className="input" value={languageFilter} onChange={(e) => setLanguageFilter(e.target.value)}>
+            <option value="all">All Languages</option>
+            <option value="en">English</option>
+            <option value="hi">Hindi</option>
+            <option value="both">Bilingual</option>
+          </select>
+          <select className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+            {["All", "Easy", "Medium", "Hard"].map((d) => <option key={d}>{d}</option>)}
+          </select>
+          {selected.size > 0 && (
+            <button onClick={bulkDelete} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-500/10 text-red-600 text-sm font-medium">
+              <Trash2 size={14} /> Delete {selected.size}
+            </button>
+          )}
         </div>
-        <select className="input" value={subject} onChange={(e) => setSubject(e.target.value)}>
-          {subjects.map((s) => <option key={s}>{s}</option>)}
-        </select>
-<select className="input" value={languageFilter} onChange={e=>setLanguageFilter(e.target.value)}><option value="all">All Languages</option><option value="en">English</option><option value="hi">Hindi</option><option value="both">Bilingual</option></select>
-        <select className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-          {["All", "Easy", "Medium", "Hard"].map((d) => <option key={d}>{d}</option>)}
-        </select>
-        {selected.size > 0 && (
-          <button onClick={bulkDelete} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-500/10 text-red-600 text-sm font-medium">
-            <Trash2 size={14} /> Delete {selected.size}
-          </button>
-        )}
-      </div>
+      )}
+
+      {statusFilter === "reports" ? (
+        <div className="space-y-3 mt-4 max-h-[65vh] overflow-y-auto pr-1">
+          {reports.length === 0 ? (
+            <div className="text-center py-12 bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-dashed border-slate-200 dark:border-white/10 p-6">
+              <CheckCircle2 className="mx-auto text-emerald-500 mb-2" size={32} />
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">No flagged questions or solutions right now.</p>
+              <p className="text-xs text-slate-500 mt-1">Flags submitted by students from Practice, PYQs, DPPs, or Solution Viewers appear here immediately.</p>
+            </div>
+          ) : (
+            reports.map((rep) => {
+              const linkedQ = questions.find((q) => String(q.id) === String(rep.questionId));
+              return (
+                <div key={rep.id} className="p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="space-y-1 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${rep.status === "pending" ? "bg-rose-500/15 text-rose-500" : rep.status === "resolved" ? "bg-emerald-500/15 text-emerald-500" : "bg-slate-500/15 text-slate-500"}`}>
+                        {rep.status}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                        {rep.type === "solution" ? "Solution Flag" : "Question Flag"} · {rep.issueType}
+                      </span>
+                      {rep.exam && <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-brand/10 text-brand">{rep.exam}</span>}
+                      {rep.subject && <span className="text-xs text-slate-500">{rep.subject}{rep.chapter ? ` · ${rep.chapter}` : ""}</span>}
+                    </div>
+                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100 mt-1">
+                      {rep.questionText || linkedQ?.text || `Question #${rep.questionId}`}
+                    </p>
+                    {rep.comments && <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-white/5 px-3 py-1.5 rounded-lg">"{rep.comments}"</p>}
+                    <p className="text-[11px] text-slate-500">
+                      Reported by {rep.reporterName || rep.reporterId} · Q#{rep.questionId} · {new Date(rep.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {linkedQ && (
+                      <button
+                        onClick={() => setEditing(linkedQ)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5"
+                      >
+                        Edit Question
+                      </button>
+                    )}
+                    {rep.status === "pending" && (
+                      <>
+                        <button
+                          onClick={() => handleResolveReport(rep, "resolved")}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500"
+                        >
+                          Resolve
+                        </button>
+                        <button
+                          onClick={() => handleResolveReport(rep, "dismissed")}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                        >
+                          Dismiss
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        <>
 
       <p className="text-xs text-slate-500 mt-3">{filtered.length} of {questions.length} questions</p>
 
@@ -188,10 +327,11 @@ export default function QuestionBank() {
             <div className="flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <p className="text-sm text-slate-800 dark:text-slate-100">{q.text}</p>
+                {q.exam && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand/10 text-brand shrink-0">{CANONICAL_EXAMS.find((e) => e.code === normalizeExamCode(q.exam))?.label || q.exam}</span>}
                 {q.status === "pending" && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 shrink-0">PENDING</span>}
                 {q.status === "rejected" && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-500/15 text-red-600 shrink-0">REJECTED</span>}
               </div>
-              <p className="text-xs text-slate-500 mt-1">{q.subject}{(q as any).topic ? ` › ${(q as any).topic}` : ""} · {q.chapter} · <span className="capitalize">{q.difficulty}</span>{(q as any).language && (q as any).language !== "en" ? ` · 🌐${(q as any).language}` : ""}{q.uploadedByName && <> · by {q.uploadedByName}</>}</p>
+              <p className="text-xs text-slate-500 mt-1">{q.subject}{(q as any).topic ? ` · ${(q as any).topic}` : ""} · {q.chapter} · <span className="capitalize">{q.difficulty}</span>{(q as any).language && (q as any).language !== "en" ? ` · [${String((q as any).language).toUpperCase()}]` : ""}{q.uploadedByName && <> · by {q.uploadedByName}</>}</p>
               {(q as any).tags?.length > 0 && <div className="flex gap-1 flex-wrap mt-1">{((q as any).tags as string[]).slice(0,4).map((t:string)=><span key={t} className="text-[9px] px-1.5 py-0.5 bg-slate-100 dark:bg-white/5 rounded text-slate-500">{t}</span>)}</div>}
             </div>
             {q.status === "pending" && (
@@ -214,28 +354,53 @@ export default function QuestionBank() {
               {questions.length === 0 ? "Start building your question bank with real questions." : "Try adjusting your search or filters."}
             </p>
             {questions.length === 0 && (
-              <div className="flex justify-center gap-2">
+              <div className="flex flex-wrap justify-center gap-2">
                 <Link to="/admin/import" className="px-3.5 py-2 rounded-lg bg-brand text-white text-xs font-semibold">
-                  📄 Bulk Import CSV
+                  Bulk Import CSV
                 </Link>
                 <Link to="/admin/import/pdf" className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  📑 PDF Import
+                  PDF Paper Import
                 </Link>
-                <Link to="/teacher/upload" className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  ✍️ Add Single Question
-                </Link>
+                <button
+                  onClick={() => setIsAdding(true)}
+                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  <Plus size={13} /> Add Single Question
+                </button>
               </div>
             )}
           </div>
         )}
       </div>
+        </>
+      )}
 
       {editing && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={() => setEditing(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="bg-white dark:bg-slate-900 rounded-2xl p-5 max-w-lg w-full max-h-[85vh] overflow-y-auto space-y-3">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white dark:bg-slate-900 rounded-2xl p-5 max-w-lg w-full max-h-[85vh] overflow-y-auto space-y-3 border border-slate-200 dark:border-white/10">
             <div className="flex items-center justify-between">
               <p className="font-semibold text-slate-900 dark:text-white">Edit Question</p>
               <button onClick={() => setEditing(null)}><X size={18} className="text-slate-400" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <select className="input w-full text-xs" value={normalizeExamCode(editing.exam)} onChange={(e) => setEditing({ ...editing, exam: e.target.value })}>
+                {CANONICAL_EXAMS.map((ex) => (
+                  <option key={ex.code} value={ex.code}>{ex.label}</option>
+                ))}
+              </select>
+              <select className="input w-full text-xs" value={normalizeSubjectName(editing.subject)} onChange={(e) => setEditing({ ...editing, subject: e.target.value })}>
+                {CANONICAL_SUBJECTS.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input className="input w-full text-xs" placeholder="Chapter" value={editing.chapter} onChange={(e) => setEditing({ ...editing, chapter: e.target.value, topic: e.target.value })} />
+              <select className="input w-full text-xs" value={normalizeDifficulty(editing.difficulty)} onChange={(e) => setEditing({ ...editing, difficulty: e.target.value as any })}>
+                <option value="Easy">Easy</option>
+                <option value="Medium">Medium</option>
+                <option value="Hard">Hard</option>
+              </select>
             </div>
             <textarea className="input w-full" rows={3} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
             {editing.options.map((opt, i) => (
@@ -267,29 +432,27 @@ export default function QuestionBank() {
               <div>
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Subject</label>
                 <select className="input w-full" value={newSubject} onChange={(e) => setNewSubject(e.target.value)}>
-                  <option value="Physics">Physics</option>
-                  <option value="Chemistry">Chemistry</option>
-                  <option value="Mathematics">Mathematics</option>
-                  <option value="Biology">Biology</option>
+                  {CANONICAL_SUBJECTS.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
                 </select>
               </div>
               <div>
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Target Exam</label>
                 <select className="input w-full" value={newExam} onChange={(e) => setNewExam(e.target.value)}>
-                  <option value="jee-main">JEE Main</option>
-                  <option value="jee-advanced">JEE Advanced</option>
-                  <option value="neet">NEET</option>
-                  <option value="all">All Exams</option>
+                  {CANONICAL_EXAMS.map((ex) => (
+                    <option key={ex.code} value={ex.code}>{ex.label}</option>
+                  ))}
                 </select>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               <div>
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Chapter Name</label>
                 <input
                   className="input w-full"
-                  placeholder="e.g. Kinematics, Thermodynamics"
+                  placeholder="e.g. Complex Numbers, Kinematics"
                   value={newChapter}
                   onChange={(e) => setNewChapter(e.target.value)}
                 />
@@ -297,9 +460,17 @@ export default function QuestionBank() {
               <div>
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Difficulty</label>
                 <select className="input w-full" value={newDifficulty} onChange={(e) => setNewDifficulty(e.target.value as any)}>
-                  <option value="easy">Easy</option>
-                  <option value="medium">Medium</option>
-                  <option value="hard">Hard</option>
+                  <option value="Easy">Easy</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Hard">Hard</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Question Type</label>
+                <select className="input w-full" value={newType} onChange={(e) => setNewType(e.target.value as any)}>
+                  <option value="Single Correct">Single Correct</option>
+                  <option value="Multiple Correct">Multiple Correct</option>
+                  <option value="Numerical">Numerical</option>
                 </select>
               </div>
             </div>

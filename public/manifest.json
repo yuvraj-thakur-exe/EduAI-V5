@@ -1,7 +1,7 @@
 {
-  "name": "EduAI — JEE & NEET Prep",
-  "short_name": "EduAI",
-  "description": "The complete AI-powered platform for JEE and NEET preparation. Practice, tests, analytics, and teacher tools — all in one place.",
+  "name": "Entrance Arena — GATE, JEE & NEET Prep",
+  "short_name": "Entrance Arena",
+  "description": "Competitive exam arena for GATE CS/EC, JEE Main, JEE Advanced, NEET & BITSAT with NTA CBT simulator, Mistake Notebook, and Syllabus Tracker.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f172a",
@@ -17,8 +17,5 @@
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "/icons/icon-384.png", "sizes": "384x384", "type": "image/png", "purpose": "any maskable" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
-  ],
-  "screenshots": [
-    { "src": "/screenshots/home.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow" }
   ]
 }

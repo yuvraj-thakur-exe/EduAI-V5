@@ -3,7 +3,15 @@ import { TestAttempt, IQuestionResponse } from "../models/TestAttempt.js";
 import { Exam } from "../models/Exam.js";
 import { Question } from "../models/Question.js";
 import { MistakeNotebook } from "../models/MistakeNotebook.js";
-import { leaderboardService } from "../db/redis.js";
+import { leaderboardService, cacheService } from "../db/redis.js";
+import { localStore } from "../db/localStore.js";
+
+function arraysEqualSorted(a: number[], b: number[]): boolean {
+  if (a.length !== b.length) return false;
+  const sa = [...a].sort((x, y) => x - y);
+  const sb = [...b].sort((x, y) => x - y);
+  return sa.every((val, idx) => val === sb[idx]);
+}
 
 export async function submitAttempt(req: Request, res: Response) {
   try {
@@ -12,7 +20,9 @@ export async function submitAttempt(req: Request, res: Response) {
       studentName,
       studentEmail,
       examId,
-      responses, // Array of { questionId, selectedOption, numericalAnswer, timeSpentSeconds, status }
+      examTitle,
+      examType,
+      responses,
       totalTimeSpentSeconds = 0,
     } = req.body;
 
@@ -23,69 +33,123 @@ export async function submitAttempt(req: Request, res: Response) {
       });
     }
 
-    let exam: any = null;
-    if (Exam.db.readyState === 1 && examId.length === 24) {
+    let exam: any = localStore.getExamById(examId);
+    if (!exam && Exam.db.readyState === 1 && examId.length === 24) {
       try {
-        exam = await Exam.findById(examId);
-      } catch {}
+        exam = await Exam.findById(examId).lean();
+      } catch {
+        // Fallback below
+      }
     }
 
     if (!exam) {
       exam = {
         _id: examId,
-        title: "JEE Main 2026 Official Full Mock #1",
-        totalMarks: 300,
+        title: examTitle || "Practice / Mock Exam",
+        examType: examType || "JEE_MAIN",
+        totalMarks: responses.length * 4,
       };
     }
 
-    // Fetch questions to evaluate answers
-    const questionIds = responses.map((r: any) => r.questionId);
-    let questions: any[] = [];
-    if (Question.db.readyState === 1) {
+    const questionIds = responses.map((r: any) => String(r.questionId));
+    let questions: any[] = localStore.getQuestionsByIds(questionIds);
+
+    if (questions.length === 0 && Question.db.readyState === 1) {
       try {
-        questions = await Question.find({ _id: { $in: questionIds } });
-      } catch {}
+        questions = await Question.find({ _id: { $in: questionIds } }).lean();
+      } catch {
+        // Fallback handled per response
+      }
     }
 
-    if (questions.length === 0) {
-      const { SAMPLE_QUESTIONS } = await import("../scripts/seed.js");
-      questions = SAMPLE_QUESTIONS.map((q, idx) => ({
-        _id: `fallback-q-${idx + 1}`,
-        ...q,
-      }));
+    const questionMap = new Map<string, any>();
+    for (const q of questions) {
+      questionMap.set(String(q._id || q.id), q);
+      if (q.externalId !== undefined) questionMap.set(String(q.externalId), q);
     }
-
-    const questionMap = new Map(questions.map((q) => [q._id.toString(), q]));
 
     let totalScore = 0;
     let positiveMarks = 0;
     let negativeMarks = 0;
+    let maxPossibleMarks = 0;
     let correctCount = 0;
     let attemptedCount = 0;
 
-    const subjectBreakdown: Record<string, any> = {
-      Physics: { score: 0, totalQuestions: 0, attempted: 0, correct: 0, incorrect: 0, timeSpentSeconds: 0 },
-      Chemistry: { score: 0, totalQuestions: 0, attempted: 0, correct: 0, incorrect: 0, timeSpentSeconds: 0 },
-      Mathematics: { score: 0, totalQuestions: 0, attempted: 0, correct: 0, incorrect: 0, timeSpentSeconds: 0 },
-      Biology: { score: 0, totalQuestions: 0, attempted: 0, correct: 0, incorrect: 0, timeSpentSeconds: 0 },
+    const subjectBreakdown: Record<string, any> = {};
+    const confidenceBreakdown = {
+      sure: { total: 0, correct: 0 },
+      fifty_fifty: { total: 0, correct: 0 },
+      guess: { total: 0, correct: 0 },
     };
 
     const evaluatedResponses: IQuestionResponse[] = [];
     const mistakesToLog: any[] = [];
 
     for (const r of responses) {
-      const q = questionMap.get(r.questionId.toString());
-      if (!q) continue;
+      const q = questionMap.get(String(r.questionId)) || {
+        id: String(r.questionId),
+        text: r.questionText || "Practice question",
+        options: Array.isArray(r.options)
+          ? r.options.map((o: any) => (typeof o === "string" ? { text: o } : o))
+          : [],
+        correctAnswer: r.correctAnswer ?? 0,
+        correctOptions: r.correctOptions,
+        type: r.type === "Numerical" ? "numerical" : r.type === "MSQ" ? "multiple" : r.type || "single",
+        subject: r.subject || "General",
+        chapter: r.chapter || "General",
+        topic: r.topic || r.chapter || "General",
+        marks: r.marks ?? 4,
+        negativeMarks: r.negativeMarks ?? (r.type === "Numerical" || r.type === "MSQ" ? 0 : 1),
+        tolerance: r.tolerance ?? 0.01,
+        solution: r.solution || "",
+      };
 
-      const sub = q.subject || "Physics";
+      const sub = q.subject || "General";
       if (!subjectBreakdown[sub]) {
-        subjectBreakdown[sub] = { score: 0, totalQuestions: 0, attempted: 0, correct: 0, incorrect: 0, timeSpentSeconds: 0 };
+        subjectBreakdown[sub] = {
+          score: 0,
+          totalQuestions: 0,
+          attempted: 0,
+          correct: 0,
+          incorrect: 0,
+          timeSpentSeconds: 0,
+          accuracy: 0,
+        };
       }
+
+      const qMarks = Number(q.marks ?? 4);
+      const qNeg = Number(q.negativeMarks ?? (q.type === "single" ? 1 : 0));
+      maxPossibleMarks += qMarks;
+
       subjectBreakdown[sub].totalQuestions += 1;
-      subjectBreakdown[sub].timeSpentSeconds += r.timeSpentSeconds || 0;
+      subjectBreakdown[sub].timeSpentSeconds += Number(r.timeSpentSeconds || 0);
+
+      const rawOption =
+        r.selectedOption !== undefined
+          ? r.selectedOption
+          : !Array.isArray(r.userAnswer) && (typeof r.userAnswer === "number" || typeof r.userAnswer === "string")
+            ? r.userAnswer
+            : undefined;
+      const rawMulti =
+        Array.isArray(r.selectedOptions)
+          ? r.selectedOptions
+          : Array.isArray(r.userAnswer)
+            ? r.userAnswer
+            : undefined;
+      const rawNumeric =
+        r.numericalAnswer !== undefined
+          ? r.numericalAnswer
+          : !Array.isArray(r.userAnswer) && (typeof r.userAnswer === "number" || typeof r.userAnswer === "string")
+            ? r.userAnswer
+            : undefined;
+
+      const hasOption =
+        rawOption !== undefined && rawOption !== null && rawOption !== -1 && rawOption !== "";
+      const hasMulti = Array.isArray(rawMulti) && rawMulti.length > 0;
+      const hasNumeric = rawNumeric !== undefined && rawNumeric !== null && rawNumeric !== "";
 
       const isAttempted =
-        r.selectedOption !== undefined && r.selectedOption !== null && r.selectedOption !== -1;
+        r.status !== "marked_review" && (hasOption || hasMulti || hasNumeric);
 
       let isCorrect = false;
       let marksObtained = 0;
@@ -94,128 +158,189 @@ export async function submitAttempt(req: Request, res: Response) {
         attemptedCount += 1;
         subjectBreakdown[sub].attempted += 1;
 
-        if (q.type === "numerical") {
-          isCorrect = Math.abs(Number(r.numericalAnswer) - Number(q.correctAnswer)) < 0.01;
+        if (q.type === "numerical" || q.type === "Numerical") {
+          const userNum = Number(hasNumeric ? rawNumeric : rawOption);
+          const expected = Number(q.correctAnswer);
+          const tol = Number(q.tolerance ?? 0.01);
+          isCorrect = !Number.isNaN(userNum) && Math.abs(userNum - expected) <= tol;
+        } else if (q.type === "multiple" || q.type === "MSQ") {
+          const chosen = (hasMulti ? rawMulti : []).map(Number);
+          const expected = (q.correctOptions || [Number(q.correctAnswer)]).map(Number);
+          isCorrect = arraysEqualSorted(chosen, expected);
         } else {
-          isCorrect = Number(r.selectedOption) === Number(q.correctAnswer);
+          if (typeof rawOption === "string" && isNaN(Number(rawOption))) {
+            const expectedText = q.options?.[Number(q.correctAnswer)]?.text ?? String(q.correctAnswer);
+            isCorrect = rawOption === expectedText;
+          } else {
+            isCorrect = Number(rawOption) === Number(q.correctAnswer);
+          }
+        }
+
+        if (r.confidence && confidenceBreakdown[r.confidence as keyof typeof confidenceBreakdown]) {
+          confidenceBreakdown[r.confidence as keyof typeof confidenceBreakdown].total += 1;
+          if (isCorrect) {
+            confidenceBreakdown[r.confidence as keyof typeof confidenceBreakdown].correct += 1;
+          }
         }
 
         if (isCorrect) {
           correctCount += 1;
           subjectBreakdown[sub].correct += 1;
-          marksObtained = 4;
-          positiveMarks += 4;
-          totalScore += 4;
-          subjectBreakdown[sub].score += 4;
+          marksObtained = qMarks;
+          positiveMarks += qMarks;
+          totalScore += qMarks;
+          subjectBreakdown[sub].score += qMarks;
         } else {
           subjectBreakdown[sub].incorrect += 1;
-          marksObtained = -1;
-          negativeMarks += 1;
-          totalScore -= 1;
-          subjectBreakdown[sub].score -= 1;
+          marksObtained = -qNeg;
+          negativeMarks += qNeg;
+          totalScore -= qNeg;
+          subjectBreakdown[sub].score -= qNeg;
 
-          // Automatically prepare entry for Mistake Notebook!
+          const optionTexts = Array.isArray(q.options)
+            ? q.options.map((o: any) => (typeof o === "string" ? o : o.text || ""))
+            : [];
+
+          const userAnsStr =
+            q.type === "numerical"
+              ? String(hasNumeric ? rawNumeric : rawOption)
+              : q.type === "multiple"
+                ? (rawMulti || []).map((i: number) => optionTexts[i] || `Opt ${i + 1}`).join(", ")
+                : optionTexts[Number(rawOption)] || String(rawOption);
+
+          const correctAnsStr =
+            q.type === "numerical"
+              ? String(q.correctAnswer)
+              : q.type === "multiple"
+                ? (q.correctOptions || []).map((i: number) => optionTexts[i] || `Opt ${i + 1}`).join(", ")
+                : optionTexts[Number(q.correctAnswer)] || String(q.correctAnswer);
+
           mistakesToLog.push({
             studentId,
-            questionId: q._id,
+            questionId: String(q.id || q._id),
             examTitle: exam.title,
-            subject: q.subject,
-            chapter: q.chapter,
-            topic: q.topic,
-            errorCategory: "Conceptual Error",
-            userAnswer: q.options[r.selectedOption]?.text || `Option ${r.selectedOption + 1}`,
-            correctAnswer: q.options[q.correctAnswer]?.text || `Option ${q.correctAnswer + 1}`,
-            revisionCount: 0,
-            isMastered: false,
+            questionText: q.text,
+            options: optionTexts,
+            solution: q.solution,
+            subject: sub,
+            chapter: q.chapter || "General",
+            topic: q.topic || q.chapter || "General",
+            errorCategory:
+              r.confidence === "guess"
+                ? "Guessed Wrong"
+                : Number(r.timeSpentSeconds || 0) > 150
+                  ? "Time Pressure"
+                  : "Conceptual Gap",
+            userAnswer: userAnsStr,
+            correctAnswer: correctAnsStr,
           });
         }
       }
 
       evaluatedResponses.push({
-        questionId: q._id as any,
-        selectedOption: r.selectedOption,
-        numericalAnswer: r.numericalAnswer,
+        questionId: String(q.id || q._id),
+        selectedOption: typeof rawOption === "number" ? rawOption : undefined,
+        selectedOptions: Array.isArray(rawMulti) ? rawMulti : undefined,
+        numericalAnswer: hasNumeric ? Number(rawNumeric) : undefined,
+        confidence: r.confidence,
         isCorrect,
-        marksObtained,
-        timeSpentSeconds: r.timeSpentSeconds || 0,
+        marksObtained: Math.round(marksObtained * 100) / 100,
+        timeSpentSeconds: Number(r.timeSpentSeconds || 0),
         status: r.status || (isAttempted ? "answered" : "unanswered"),
       });
     }
 
-    const accuracy = attemptedCount > 0 ? Math.round((correctCount / attemptedCount) * 100) : 0;
+    totalScore = Math.round(totalScore * 100) / 100;
+    positiveMarks = Math.round(positiveMarks * 100) / 100;
+    negativeMarks = Math.round(negativeMarks * 100) / 100;
 
-    // Calculate accuracy for subjects
+    const accuracy = attemptedCount > 0 ? Math.round((correctCount / attemptedCount) * 100) : 0;
     for (const sub of Object.keys(subjectBreakdown)) {
       const data = subjectBreakdown[sub];
+      data.score = Math.round(data.score * 100) / 100;
       data.accuracy = data.attempted > 0 ? Math.round((data.correct / data.attempted) * 100) : 0;
     }
 
-    let attempt: any = {
+    const incorrectCount = Math.max(0, attemptedCount - correctCount);
+    const unattemptedCount = Math.max(0, responses.length - attemptedCount);
+
+    const attemptPayload = {
       _id: `attempt-${Date.now()}`,
       studentId,
       studentName: studentName || "Student",
       studentEmail,
-      examId: exam._id,
+      examId: String(exam._id || exam.id),
       examTitle: exam.title,
+      examType: exam.examType || examType || "JEE_MAIN",
       responses: evaluatedResponses,
       totalScore,
-      maximumMarks: exam.totalMarks || 300,
+      maximumMarks: exam.totalMarks || maxPossibleMarks || 100,
       positiveMarks,
       negativeMarks,
       accuracy,
+      correctCount,
+      incorrectCount,
+      unattemptedCount,
       totalTimeSpentSeconds,
       subjectBreakdown,
-      submittedAt: new Date(),
-      rank: 1,
-      percentile: 100,
+      confidenceBreakdown,
+      submittedAt: new Date().toISOString(),
     };
 
-    let myRank = 1;
-    let percentile = 100;
+    const savedAttempt = localStore.saveAttempt(attemptPayload);
+
+    if (mistakesToLog.length > 0) {
+      localStore.upsertMistakes(
+        mistakesToLog.map((m) => ({ ...m, attemptId: savedAttempt._id }))
+      );
+    }
 
     if (TestAttempt.db.readyState === 1) {
       try {
-        const createdAttempt = await TestAttempt.create(attempt);
-        attempt = createdAttempt;
-
-        // Calculate Percentile
-        const allScores = await TestAttempt.find({ examId: exam._id }).select("totalScore").lean();
-        const scoresList = allScores.map((s) => s.totalScore).sort((a, b) => b - a);
-        myRank = scoresList.indexOf(totalScore) + 1;
-        percentile =
-          scoresList.length > 1
-            ? Math.round(((scoresList.length - myRank) / (scoresList.length - 1)) * 1000) / 10
-            : 100;
-
-        createdAttempt.rank = myRank;
-        createdAttempt.percentile = percentile;
-        await createdAttempt.save();
-
-        // Insert logged mistakes
+        const createdAttempt = await TestAttempt.create({
+          ...attemptPayload,
+          submittedAt: new Date(),
+          rank: savedAttempt.rank,
+          percentile: savedAttempt.percentile,
+        });
         if (mistakesToLog.length > 0 && MistakeNotebook.db.readyState === 1) {
-          const enrichedMistakes = mistakesToLog.map((m) => ({ ...m, attemptId: createdAttempt._id }));
-          await MistakeNotebook.insertMany(enrichedMistakes);
+          await MistakeNotebook.insertMany(
+            mistakesToLog.map((m) => ({
+              ...m,
+              attemptId: String(createdAttempt._id),
+              boxStage: 1,
+              nextReviewDate: new Date(Date.now() + 86400000).toISOString().split("T")[0],
+            }))
+          );
         }
       } catch (saveErr: any) {
-        console.warn("[TestAttempt] DB write warning:", saveErr.message);
+        console.warn("[TestAttempt] Mongo write warning:", saveErr.message);
       }
     }
 
-    // Record in Redis/In-Memory Leaderboard
-    const boardKey = `marks:leaderboard:${exam._id.toString()}`;
-    await leaderboardService.recordScore(boardKey, studentId, totalScore);
+    const lbMeta = {
+      studentName: studentName || "Student",
+      accuracy,
+    };
+    await leaderboardService.recordScore(`ea:leaderboard:${attemptPayload.examId}`, studentId, totalScore, lbMeta);
+    await leaderboardService.recordScore("ea:leaderboard:global", studentId, totalScore, lbMeta);
+    await cacheService.delete(`ea:analytics:${studentId}`);
 
     return res.status(201).json({
       success: true,
-      attemptId: attempt._id,
+      id: savedAttempt._id,
+      attemptId: savedAttempt._id,
       score: totalScore,
       positiveMarks,
       negativeMarks,
       accuracy,
-      rank: myRank,
-      percentile,
+      correctCount,
+      incorrectCount,
+      unattemptedCount,
+      rank: savedAttempt.rank,
+      percentile: savedAttempt.percentile,
       mistakesLogged: mistakesToLog.length,
-      attempt,
+      attempt: { ...savedAttempt, id: savedAttempt._id },
     });
   } catch (error: any) {
     console.error("[submitAttempt] Error:", error);
@@ -227,11 +352,20 @@ export async function getStudentAttempts(req: Request, res: Response) {
   try {
     const { studentId } = req.params;
     let attempts: any[] = [];
+
     if (TestAttempt.db.readyState === 1) {
-      attempts = await TestAttempt.find({ studentId })
-        .select("-responses")
-        .sort({ submittedAt: -1 })
-        .lean();
+      try {
+        attempts = await TestAttempt.find({ studentId })
+          .select("-responses")
+          .sort({ submittedAt: -1 })
+          .lean();
+      } catch {
+        // Fallback below
+      }
+    }
+
+    if (attempts.length === 0) {
+      attempts = localStore.listAttemptsByStudent(studentId);
     }
 
     return res.json({ success: true, count: attempts.length, attempts });
@@ -243,12 +377,14 @@ export async function getStudentAttempts(req: Request, res: Response) {
 export async function getAttemptAnalysis(req: Request, res: Response) {
   try {
     const { id } = req.params;
-    let attempt: any = null;
-    if (TestAttempt.db.readyState === 1 && id.length === 24) {
-      attempt = await TestAttempt.findById(id).populate({
-        path: "responses.questionId",
-        model: "Question",
-      });
+    let attempt: any = localStore.getAttemptById(id);
+
+    if (!attempt && TestAttempt.db.readyState === 1 && id.length === 24) {
+      try {
+        attempt = await TestAttempt.findById(id).lean();
+      } catch {
+        // Not found
+      }
     }
 
     if (!attempt) {

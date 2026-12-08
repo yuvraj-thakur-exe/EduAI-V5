@@ -117,9 +117,13 @@ export function saveTestReport(report: Omit<TestReport,"id">, uid?: string) {
   const newReport = { ...report, id: Date.now().toString() };
   reports.push(newReport);
   localStorage.setItem("mark_reports", JSON.stringify(reports));
-  // Also save to Firestore if user is logged in
-  if (uid && uid !== "demo") {
-    saveTestReportToFirestore(uid, newReport).catch(console.error);
+  const isGuest =
+    !uid ||
+    uid === "demo" ||
+    uid.startsWith("guest_") ||
+    localStorage.getItem("eduai_guest_mode") === "true";
+  if (!isGuest) {
+    saveTestReportToFirestore(uid, newReport).catch(() => {});
   }
   return newReport;
 }
@@ -131,8 +135,11 @@ export function getTestReports(): TestReport[] {
 
 /** Save a test report to Firestore */
 export async function saveTestReportToFirestore(uid: string, report: TestReport) {
+  const { auth, db } = await import("../firebase");
+  if (!auth.currentUser || uid.startsWith("guest_") || localStorage.getItem("eduai_guest_mode") === "true") {
+    return;
+  }
   const { doc, setDoc } = await import("firebase/firestore");
-  const { db } = await import("../firebase");
   await setDoc(doc(db, `users/${uid}/test_reports`, report.id), {
     ...report,
     createdAt: Date.now(),
@@ -141,8 +148,11 @@ export async function saveTestReportToFirestore(uid: string, report: TestReport)
 
 /** Fetch all test reports from Firestore */
 export async function getTestReportsFromFirestore(uid: string): Promise<TestReport[]> {
+  const { auth, db } = await import("../firebase");
+  if (!auth.currentUser || uid.startsWith("guest_") || localStorage.getItem("eduai_guest_mode") === "true") {
+    return getTestReports();
+  }
   const { collection, query, orderBy, getDocs } = await import("firebase/firestore");
-  const { db } = await import("../firebase");
   const q = query(
     collection(db, `users/${uid}/test_reports`),
     orderBy("createdAt", "desc")
@@ -153,7 +163,14 @@ export async function getTestReportsFromFirestore(uid: string): Promise<TestRepo
 
 /** Sync: fetch from Firestore and merge with localStorage */
 export async function syncTestReports(uid: string): Promise<TestReport[]> {
+  if (!uid || uid === "demo" || uid.startsWith("guest_") || localStorage.getItem("eduai_guest_mode") === "true") {
+    return getTestReports();
+  }
   try {
+    const { auth } = await import("../firebase");
+    if (!auth.currentUser) {
+      return getTestReports();
+    }
     const firestoreReports = await getTestReportsFromFirestore(uid);
     const localReports = getTestReports();
     // Merge: use Firestore as source of truth, add any local-only ones

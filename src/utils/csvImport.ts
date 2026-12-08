@@ -1,9 +1,10 @@
 import Papa from "papaparse";
 import { doc, writeBatch } from "firebase/firestore";
-import { db } from "../firebase";
+import { db, auth } from "../firebase";
 import { apiClient } from "../services/apiClient";
 import { notifyQuestionBankChanged } from "../services/dataService";
 import type { Question } from "./questionBank";
+import { normalizeDifficulty, normalizeExamCode, normalizeSubjectName } from "./examNormalization";
 
 export interface CsvRow {
   examType?: string;
@@ -57,15 +58,15 @@ function validateRows(rows: CsvRow[]): ParsedRow[] {
 
     const data: Question = {
       id: Date.now() + i,
-      subject: raw.subject.trim(),
+      subject: normalizeSubjectName(raw.subject),
       chapter: raw.chapter.trim(),
-      difficulty: difficulty as any,
+      difficulty: normalizeDifficulty(difficulty),
       text: raw.questionText.trim(),
       options: [raw.optionA, raw.optionB, raw.optionC, raw.optionD].map((o) => (o || "").trim()),
       correctAnswer: correctIndex,
       solution: (raw.solution || "").trim(),
       communitySolutions: [],
-      exam: raw.examType?.trim() || undefined,
+      exam: normalizeExamCode(raw.examType || "JEE_MAIN"),
       year: raw.year ? Number(raw.year) : undefined,
     } as Question;
 
@@ -73,22 +74,27 @@ function validateRows(rows: CsvRow[]): ParsedRow[] {
   });
 }
 
-/** Writes all valid rows to custom_questions in batches of 450 (Firestore limit is 500/batch). */
+/** Writes all valid rows to backend + local cache + Firestore (when signed in). */
 export async function commitRows(rows: ParsedRow[], onProgress?: (done: number, total: number) => void, extra?: Partial<Question>) {
   const valid = rows.filter((r) => r.data);
   let done = 0;
-  for (let i = 0; i < valid.length; i += 450) {
-    const chunk = valid.slice(i, i + 450);
-    const batch = writeBatch(db);
-    chunk.forEach((r) => batch.set(doc(db, "custom_questions", String(r.data!.id)), { ...r.data, ...extra }));
-    await batch.commit();
-    done += chunk.length;
-    onProgress?.(done, valid.length);
+  if (auth.currentUser) {
+    for (let i = 0; i < valid.length; i += 450) {
+      const chunk = valid.slice(i, i + 450);
+      const batch = writeBatch(db);
+      chunk.forEach((r) => batch.set(doc(db, "custom_questions", String(r.data!.id)), { ...r.data, ...extra }));
+      await batch.commit().catch(() => {});
+      done += chunk.length;
+      onProgress?.(done, valid.length);
+    }
+  } else {
+    onProgress?.(valid.length, valid.length);
   }
 
-  // Dual-sync to backend API if available
+  // Dual-sync to backend API + Redis
   try {
     const backendQuestions = valid.map((r) => ({
+      externalId: r.data!.id,
       text: r.data!.text,
       options: r.data!.options.map((opt) => ({ text: opt })),
       correctAnswer: r.data!.correctAnswer,
@@ -100,14 +106,14 @@ export async function commitRows(rows: ParsedRow[], onProgress?: (done: number, 
       year: r.data!.year,
       solution: r.data!.solution,
       tags: [],
-      status: "active",
+      status: extra?.status || "active",
+      uploadedBy: extra?.uploadedBy,
+      uploadedByName: extra?.uploadedByName,
     }));
-    fetch(`${apiClient.baseUrl}/api/questions/bulk`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ questions: backendQuestions }),
-    }).catch(() => {});
-  } catch {}
+    await apiClient.bulkImportQuestions(backendQuestions).catch(() => {});
+  } catch {
+    // Offline fallback
+  }
 
   // Dual-sync to local storage and broadcast to live student dashboards
   try {
@@ -116,7 +122,9 @@ export async function commitRows(rows: ParsedRow[], onProgress?: (done: number, 
     const newItems = valid.map((r) => ({ ...r.data, ...extra }));
     const merged = [...existing.filter((e) => !newItems.some((n) => n.id === e.id)), ...newItems];
     localStorage.setItem("custom_questions", JSON.stringify(merged));
-  } catch {}
+  } catch {
+    // Ignore localStorage quota failure
+  }
   notifyQuestionBankChanged();
 
   return done;

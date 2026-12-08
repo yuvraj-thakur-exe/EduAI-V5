@@ -257,7 +257,7 @@ export default function DPPChapter() {
       <AnimatePresence>
         {showModeModal && (
           <div
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-white/40 dark:bg-slate-900/40 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/40 dark:bg-slate-950/70 backdrop-blur-sm"
             onClick={() => setShowModeModal(false)}
           >
             <motion.div

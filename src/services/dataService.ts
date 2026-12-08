@@ -1,175 +1,228 @@
 import { apiClient, QuestionFilter } from "./apiClient";
-import { db } from "../firebase";
-import { collection, doc, setDoc, deleteDoc, getDocs, limit, query } from "firebase/firestore";
+import { db, auth } from "../firebase";
+import { doc, setDoc, deleteDoc } from "firebase/firestore";
 import type { Question } from "../utils/questionBank";
+import {
+  normalizeDifficulty,
+  normalizeExamCode,
+  normalizeSubjectName,
+  examsMatch,
+  subjectsMatch,
+  chaptersMatch,
+} from "../utils/examNormalization";
 
-/**
- * EduAI Polyglot Cost-Reduction Service
- * 
- * Strategy to minimize Firebase Bills:
- * 1. High-Volume Reads (Questions, PYQs, Exams) -> Served from MongoDB Atlas & Redis Cache ($0 per-read fees).
- * 2. Relational Analytics (Institutes, Batches, Attendance, Ranks) -> Handled via PostgreSQL.
- * 3. Client Identity & Auth -> Managed by Firebase Auth (Free tier up to 50k MAUs).
- * 4. Real-time Events -> Cloud Firestore used ONLY for lightweight status flags & presence.
- */
+function mapBackendQuestion(q: any, idx: number): Question {
+  const mappedType: Question["type"] =
+    q.type === "numerical"
+      ? "Numerical"
+      : q.type === "multiple"
+        ? "Multiple Correct"
+        : "Single Correct";
+
+  return {
+    id: q.externalId || q.id || q._id || idx + 1,
+    backendId: q.id || q._id,
+    subject: normalizeSubjectName(q.subject || "Physics"),
+    chapter: (q.chapter || "General").trim(),
+    difficulty: normalizeDifficulty(q.difficulty),
+    type: mappedType,
+    text: q.text || "",
+    options: Array.isArray(q.options)
+      ? q.options.map((opt: any) => (typeof opt === "string" ? opt : opt.text || ""))
+      : [],
+    correctAnswer: typeof q.correctAnswer === "number" ? q.correctAnswer : 0,
+    correctOptions: Array.isArray(q.correctOptions) ? q.correctOptions : undefined,
+    tolerance: q.tolerance,
+    marks: q.marks,
+    negativeMarks: q.negativeMarks,
+    solution: q.solution || "",
+    hints: Array.isArray(q.hints) ? q.hints : [],
+    communitySolutions: [],
+    exam: normalizeExamCode(q.exam || "JEE_MAIN"),
+    year: q.year,
+    topic: q.topic,
+    tags: q.tags,
+    status: q.status || "active",
+    uploadedBy: q.uploadedBy,
+    uploadedByName: q.uploadedByName,
+  };
+}
 
 export const dataService = {
-  /**
-   * Fetch questions with zero Firestore read tax.
-   * Pulls from Redis Cache -> MongoDB Atlas -> Local fallback.
-   */
   async getQuestions(filter: QuestionFilter = {}): Promise<{ questions: Question[]; total: number }> {
     try {
       const res = await apiClient.getQuestions(filter);
-      if (res && res.success && Array.isArray(res.questions) && res.questions.length > 0) {
-        // Map backend schema to frontend Question format
-        const mapped: Question[] = res.questions.map((q: any, idx: number) => ({
-          id: q.id || idx + 1,
-          subject: q.subject || "Physics",
-          chapter: q.chapter || "General",
-          difficulty: (q.difficulty || "Medium") as "Easy" | "Medium" | "Hard",
-          text: q.text || "",
-          options: Array.isArray(q.options)
-            ? q.options.map((opt: any) => (typeof opt === "string" ? opt : opt.text || ""))
-            : [],
-          correctAnswer: typeof q.correctAnswer === "number" ? q.correctAnswer : 0,
-          solution: q.solution || "",
-          communitySolutions: [],
-          exam: q.exam || "JEE_MAIN",
-          year: q.year,
-          topic: q.topic,
-          status: q.status || "active",
-        }));
-
+      if (res && res.success && Array.isArray(res.questions)) {
+        const mapped = res.questions.map(mapBackendQuestion);
         return {
           questions: mapped,
-          total: res.pagination?.total || mapped.length,
+          total: res.pagination?.total ?? mapped.length,
         };
       }
     } catch (apiErr) {
       console.warn("[DataService] Backend API unavailable, falling back to local cache:", apiErr);
     }
 
-    // Fallback: local questions
     try {
       const saved = localStorage.getItem("custom_questions");
       if (saved) {
         const list: Question[] = JSON.parse(saved);
         let filtered = list;
-        if (filter.subject) filtered = filtered.filter((q) => q.subject.toLowerCase() === filter.subject!.toLowerCase());
-        if (filter.chapter) filtered = filtered.filter((q) => q.chapter.toLowerCase().includes(filter.chapter!.toLowerCase()));
+        if (filter.subject && filter.subject !== "All") {
+          filtered = filtered.filter((q) => subjectsMatch(q.subject, filter.subject));
+        }
+        if (filter.chapter) {
+          filtered = filtered.filter((q) => chaptersMatch(q.chapter, filter.chapter));
+        }
+        if (filter.exam && filter.exam !== "All") {
+          filtered = filtered.filter((q) => examsMatch(q.exam, filter.exam));
+        }
         return { questions: filtered, total: filtered.length };
       }
-    } catch {}
+    } catch (storageErr) {
+      console.warn("[DataService] LocalStorage read error:", storageErr);
+    }
 
     return { questions: [], total: 0 };
   },
 
-  /**
-   * Get total question count without reading all documents into memory.
-   * Saves thousands of Firestore read operations.
-   */
   async getQuestionCount(): Promise<number> {
     try {
       const res = await apiClient.getQuestions({ limit: 1 });
       if (res && res.pagination?.total !== undefined) {
         return res.pagination.total;
       }
-    } catch {}
+    } catch (err) {
+      console.warn("[DataService] Count fallback to local cache:", err);
+    }
 
     const saved = localStorage.getItem("custom_questions");
     if (saved) {
       try {
         return JSON.parse(saved).length;
-      } catch {}
+      } catch (parseErr) {
+        console.warn("[DataService] Invalid local cache JSON:", parseErr);
+      }
     }
     return 0;
   },
 
-  /**
-   * Save a newly created or uploaded question.
-   * Dual writes to MongoDB (primary persistent store) and Firestore (lightweight mirror).
-   */
   async saveQuestion(q: Partial<Question>): Promise<void> {
     const id = q.id || Date.now();
-    const payload = {
+    const normSubject = normalizeSubjectName(q.subject || "Physics");
+    const normExam = normalizeExamCode(q.exam || "JEE_MAIN");
+    const normDifficulty = normalizeDifficulty(q.difficulty);
+    const normChapter = (q.chapter || "General").trim();
+    const backendType =
+      q.type === "Numerical"
+        ? "numerical"
+        : q.type === "Multiple Correct"
+          ? "multiple"
+          : "single";
+
+    const normalizedQuestion: Partial<Question> = {
       ...q,
       id,
-      text: q.text || "",
-      options: (q.options || []).map((o) => ({ text: o })),
-      correctAnswer: q.correctAnswer ?? 0,
-      subject: q.subject || "Physics",
-      chapter: q.chapter || "General",
-      difficulty: q.difficulty || "Medium",
-      exam: q.exam || "JEE_MAIN",
-      year: typeof q.year === "string" ? parseInt(q.year, 10) : q.year,
-      solution: q.solution || "",
+      subject: normSubject,
+      chapter: normChapter,
+      topic: (q.topic || normChapter).trim(),
+      difficulty: normDifficulty,
+      exam: normExam,
       status: q.status || "active",
     };
 
-    // 1. Post to MongoDB Backend API (Free persistent storage)
+    const payload = {
+      id: (q as any).backendId || String(id),
+      externalId: typeof id === "number" ? id : undefined,
+      text: q.text || "",
+      options: (q.options || []).map((o) => ({ text: o })),
+      correctAnswer: q.correctAnswer ?? 0,
+      correctOptions: q.correctOptions,
+      tolerance: q.tolerance,
+      type: backendType,
+      subject: normSubject,
+      chapter: normChapter,
+      topic: normalizedQuestion.topic,
+      difficulty: normDifficulty,
+      exam: normExam,
+      year: typeof q.year === "string" ? parseInt(q.year, 10) : q.year,
+      marks: q.marks,
+      negativeMarks: q.negativeMarks,
+      solution: q.solution || "",
+      hints: q.hints || [],
+      tags: q.tags || [],
+      status: q.status || "active",
+      uploadedBy: q.uploadedBy,
+      uploadedByName: q.uploadedByName,
+    };
+
     try {
-      await fetch(`${apiClient.baseUrl}/api/questions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const apiRes = await apiClient.createQuestion(payload);
+      if (apiRes?.question?.id) {
+        normalizedQuestion.backendId = String(apiRes.question.id);
+      }
     } catch (err) {
-      console.warn("[DataService] MongoDB save skipped/queued:", err);
+      console.warn("[DataService] Backend save skipped/queued:", err);
     }
 
-    // 2. Update local storage for zero-latency client view
     try {
       const saved = localStorage.getItem("custom_questions");
       const list: Question[] = saved ? JSON.parse(saved) : [];
       const existingIdx = list.findIndex((item) => String(item.id) === String(id));
       if (existingIdx >= 0) {
-        list[existingIdx] = { ...list[existingIdx], ...q } as Question;
+        list[existingIdx] = { ...list[existingIdx], ...normalizedQuestion } as Question;
       } else {
-        list.unshift({ ...q, id } as Question);
+        list.unshift({ communitySolutions: [], ...normalizedQuestion, id } as Question);
       }
       localStorage.setItem("custom_questions", JSON.stringify(list));
       notifyQuestionBankChanged();
-    } catch {}
+    } catch (localErr) {
+      console.warn("[DataService] LocalStorage update warning:", localErr);
+    }
 
-    // 3. Sync to Firestore (non-blocking)
-    try {
-      await setDoc(doc(db, "custom_questions", String(id)), {
-        ...q,
-        id,
-        updatedAt: Date.now(),
-      });
-    } catch (err) {
-      console.warn("[DataService] Firestore mirror skipped:", err);
+    if (auth.currentUser) {
+      try {
+        await setDoc(doc(db, "custom_questions", String(id)), {
+          ...normalizedQuestion,
+          id,
+          updatedAt: Date.now(),
+        });
+      } catch (err) {
+        console.warn("[DataService] Firestore mirror skipped:", err);
+      }
     }
   },
 
-  /**
-   * Delete question from both MongoDB and Firestore.
-   */
   async deleteQuestion(id: number | string): Promise<void> {
     try {
-      await fetch(`${apiClient.baseUrl}/api/questions/${id}`, { method: "DELETE" });
-    } catch {}
+      await apiClient.deleteQuestion(id);
+    } catch (err) {
+      console.warn("[DataService] Backend delete skipped:", err);
+    }
 
     try {
       const saved = localStorage.getItem("custom_questions");
       if (saved) {
         const list: Question[] = JSON.parse(saved);
-        const filtered = list.filter((q) => String(q.id) !== String(id));
+        const filtered = list.filter(
+          (q) => String(q.id) !== String(id) && String(q.backendId || "") !== String(id)
+        );
         localStorage.setItem("custom_questions", JSON.stringify(filtered));
         notifyQuestionBankChanged();
       }
-    } catch {}
+    } catch (localErr) {
+      console.warn("[DataService] LocalStorage delete warning:", localErr);
+    }
 
-    try {
-      await deleteDoc(doc(db, "custom_questions", String(id)));
-    } catch {}
+    if (auth.currentUser) {
+      try {
+        await deleteDoc(doc(db, "custom_questions", String(id)));
+      } catch (err) {
+        console.warn("[DataService] Firestore delete skipped:", err);
+      }
+    }
   },
 
-  /**
-   * Get exams without Firestore read costs.
-   */
   async getExams(examType?: string) {
     try {
       const res = await apiClient.getExams(examType);
@@ -183,9 +236,6 @@ export const dataService = {
   },
 };
 
-/**
- * Broadcast event across current tab and all open tabs that questions changed.
- */
 export function notifyQuestionBankChanged() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("eduai_questions_changed", { detail: { timestamp: Date.now() } }));
@@ -193,7 +243,8 @@ export function notifyQuestionBankChanged() {
       const bc = new BroadcastChannel("eduai_questions_channel");
       bc.postMessage({ type: "QUESTIONS_CHANGED", timestamp: Date.now() });
       bc.close();
-    } catch {}
+    } catch (err) {
+      console.debug("[DataService] BroadcastChannel unavailable:", err);
+    }
   }
 }
-

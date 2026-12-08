@@ -1,8 +1,8 @@
-# EduAI Relational Schema for Firebase SQL Connect (Cloud SQL / PostgreSQL)
+# Entrance Arena Relational Schema for Firebase SQL Connect (Cloud SQL / PostgreSQL)
 
 type User @table(key: "uid") {
   uid: String! @default(expr: "auth.uid")
-  email: String! @unique
+  email: String
   displayName: String
   role: String!
   targetExam: String
@@ -48,5 +48,72 @@ type PerformanceSummary @table {
   averageScore: Float!
   rank: Int
   percentile: Float
+  updatedAt: Timestamp! @default(expr: "request.time")
+}
+
+type QuestionItem @table {
+  id: UUID! @default(expr: "uuidV4()")
+  externalKey: String! @unique
+  exam: String!
+  subject: String!
+  chapter: String!
+  topic: String
+  type: String!
+  difficulty: String!
+  text: String!
+  optionsJson: String!
+  correctAnswer: String!
+  marks: Float!
+  negativeMarks: Float!
+  tolerance: Float
+  solution: String!
+  status: String!
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+type TestAttemptRecord @table {
+  id: UUID! @default(expr: "uuidV4()")
+  studentUid: String! @default(expr: "auth.uid")
+  examId: String!
+  examTitle: String!
+  examType: String!
+  totalScore: Float!
+  maximumMarks: Float!
+  accuracy: Float!
+  correctCount: Int!
+  incorrectCount: Int!
+  unattemptedCount: Int!
+  totalTimeSec: Int!
+  submittedAt: Timestamp! @default(expr: "request.time")
+}
+
+type MistakeEntryRecord @table {
+  id: UUID! @default(expr: "uuidV4()")
+  studentUid: String! @default(expr: "auth.uid")
+  questionId: String!
+  examTitle: String!
+  subject: String!
+  chapter: String!
+  errorCategory: String!
+  questionText: String!
+  userAnswer: String
+  correctAnswer: String
+  personalNotes: String
+  boxStage: Int!
+  nextReviewDate: String!
+  revisionCount: Int!
+  isMastered: Boolean!
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+type SyllabusTopicRecord @table(key: ["studentUid", "topicKey"]) {
+  studentUid: String! @default(expr: "auth.uid")
+  topicKey: String!
+  exam: String!
+  subject: String!
+  chapter: String!
+  status: String!
+  priority: String!
+  confidence: Int!
   updatedAt: Timestamp! @default(expr: "request.time")
 }

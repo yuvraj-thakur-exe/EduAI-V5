@@ -74,8 +74,8 @@ export default function ParentReports() {
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                <XAxis dataKey="test" fontSize={10} /><YAxis fontSize={10} />
-                <Tooltip /><Line type="monotone" dataKey="score" stroke="#ff6b00" strokeWidth={2} dot={{ r: 3 }} />
+                <XAxis dataKey="test" fontSize={10} stroke="#94a3b8" /><YAxis fontSize={10} stroke="#94a3b8" />
+                <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} /><Line type="monotone" dataKey="score" stroke="#ff6b00" strokeWidth={2} dot={{ r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -84,8 +84,8 @@ export default function ParentReports() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                <XAxis dataKey="test" fontSize={10} /><YAxis fontSize={10} unit="%" />
-                <Tooltip formatter={(v: any) => `${v}%`} />
+                <XAxis dataKey="test" fontSize={10} stroke="#94a3b8" /><YAxis fontSize={10} unit="%" stroke="#94a3b8" />
+                <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} formatter={(v: any) => `${v}%`} />
                 <Bar dataKey="accuracy" fill="#6366f1" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

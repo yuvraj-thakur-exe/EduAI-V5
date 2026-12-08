@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, TrendingDown, AlertTriangle, Calendar, MessageSquare, Megaphone, BookOpen } from "lucide-react";
 import { useUser } from "../../context/UserContext";
 import { listNotifications, markAllRead } from "../../services/notificationsDB";
 import type { Notification } from "../../types/schema";
 
-const TYPE_ICON: Record<Notification["type"], string> = {
-  low_score: "📉", missed_test: "⚠️", attendance: "📅",
-  remark: "💬", announcement: "📣", homework: "📚",
+const renderTypeIcon = (type: Notification["type"]) => {
+  switch (type) {
+    case "low_score": return <TrendingDown size={18} className="text-rose-500" />;
+    case "missed_test": return <AlertTriangle size={18} className="text-amber-500" />;
+    case "attendance": return <Calendar size={18} className="text-blue-500" />;
+    case "remark": return <MessageSquare size={18} className="text-purple-500" />;
+    case "announcement": return <Megaphone size={18} className="text-brand" />;
+    default: return <BookOpen size={18} className="text-emerald-500" />;
+  }
 };
 
 export default function ParentNotifications() {
@@ -35,7 +41,7 @@ export default function ParentNotifications() {
           <motion.div key={n.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
             className={`p-4 rounded-xl border ${n.read ? "bg-white dark:bg-slate-900 border-slate-200 dark:border-white/10" : "bg-brand/5 border-brand/20"}`}>
             <div className="flex items-start gap-3">
-              <span className="text-xl">{TYPE_ICON[n.type]}</span>
+              <span className="mt-0.5 shrink-0">{renderTypeIcon(n.type)}</span>
               <div className="flex-1">
                 <p className="font-semibold text-sm text-slate-900 dark:text-white">{n.title}</p>
                 <p className="text-xs text-slate-500 mt-0.5">{n.body}</p>

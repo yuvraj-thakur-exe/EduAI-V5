@@ -43,7 +43,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose, que
     { path: "/admin/users", label: "All Users", icon: Users },
     { path: "/admin/institutes", label: "Institutes & Branches", icon: Building2 },
     { path: "/admin/import", label: "CSV Bulk Import", icon: UploadCloud },
-    { path: "/admin/import/pdf", label: "AI / PDF Paper Import", icon: Sparkles },
+    { path: "/admin/import/pdf", label: "PDF Paper Import", icon: FileQuestion },
     { path: "/admin/analytics", label: "System Analytics", icon: BarChart3 },
     { path: "/admin/settings", label: "Settings & Audit", icon: Settings },
   ];
@@ -102,7 +102,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose, que
                     Super Administrator
                   </p>
                   <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                    {user?.email || "admin@eduai.app"}
+                    {user?.email || "admin@entrancearena.app"}
                   </p>
                 </div>
               </div>

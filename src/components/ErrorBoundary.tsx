@@ -12,7 +12,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("[EduAI ErrorBoundary]", error, info.componentStack);
+    console.error("[Entrance Arena ErrorBoundary]", error, info.componentStack);
   }
 
   render() {
@@ -35,7 +35,7 @@ export default class ErrorBoundary extends Component<Props, State> {
             </div>
             <h1 className="text-xl font-bold text-white mb-2">New Update Available</h1>
             <p className="text-sm text-slate-400 mb-6 leading-relaxed">
-              EduAI has been updated with the latest improvements. Please refresh your browser to load the newest version.
+              Entrance Arena has been updated with the latest improvements. Please refresh your browser to load the newest version.
             </p>
             <div className="flex gap-3 justify-center">
               <button
@@ -60,7 +60,7 @@ export default class ErrorBoundary extends Component<Props, State> {
           <p className="text-sm text-slate-400 mb-2">
             {this.state.error?.message || "An unexpected error occurred."}
           </p>
-          <p className="text-xs text-slate-600 mb-6 font-mono bg-white/5 rounded-lg p-3 text-left break-all">
+          <p className="text-xs text-slate-300 mb-6 font-mono bg-slate-800/80 border border-white/10 rounded-lg p-3 text-left break-all">
             {this.state.error?.stack?.split("\n")[0]}
           </p>
           <div className="flex gap-3 justify-center">

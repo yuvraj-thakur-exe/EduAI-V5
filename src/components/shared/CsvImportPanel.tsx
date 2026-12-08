@@ -30,7 +30,7 @@ export default function CsvImportPanel({ onImported, extraFields }: { onImported
     const blob = new Blob([CSV_TEMPLATE], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url; a.download = "eduai-question-template.csv"; a.click();
+    a.href = url; a.download = "entrancearena-question-template.csv"; a.click();
     URL.revokeObjectURL(url);
   };
 

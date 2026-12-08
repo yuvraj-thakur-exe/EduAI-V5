@@ -1,70 +1,39 @@
-import { db } from "../firebase";
+import { db, auth } from "../firebase";
 import { collection, getDocs, doc, setDoc, deleteDoc } from "firebase/firestore";
 import { notifyQuestionBankChanged } from "../services/dataService";
-
-// Sync questions prioritizing MongoDB + Redis Cache to eliminate Firestore read fees
-export async function syncQuestionsFromFirestore() {
-  // 1. Try high-performance backend API first (served from Redis Cache -> MongoDB Atlas with 0 Firestore reads)
-  try {
-    const res = await fetch("http://localhost:5050/api/questions?limit=100");
-    if (res.ok) {
-      const data = await res.json();
-      if (data.questions && data.questions.length > 0) {
-        const mapped: Question[] = data.questions.map((q: any) => ({
-          id: q.id || Math.floor(Math.random() * 100000),
-          subject: q.subject || "Physics",
-          chapter: q.chapter || "General",
-          difficulty: q.difficulty || "Medium",
-          text: q.text || "",
-          options: Array.isArray(q.options)
-            ? q.options.map((o: any) => (typeof o === "string" ? o : o.text || ""))
-            : [],
-          correctAnswer: q.correctAnswer ?? 0,
-          solution: q.solution || "",
-          communitySolutions: [],
-          exam: q.exam || "JEE_MAIN",
-          year: q.year,
-          status: q.status || "active",
-        }));
-        localStorage.setItem("custom_questions", JSON.stringify(mapped));
-        console.log("[DataService] Synced questions from MongoDB + Redis Cache (0 Firestore reads):", mapped.length);
-        return;
-      }
-    }
-  } catch (apiErr) {
-    // Backend API offline or unreachable, fall back to Firestore
-  }
-
-  // 2. Fallback to Firestore with error resilience
-  try {
-    const querySnapshot = await getDocs(collection(db, "custom_questions"));
-    const questions: Question[] = [];
-    querySnapshot.forEach((doc) => {
-      questions.push(doc.data() as Question);
-    });
-    localStorage.setItem("custom_questions", JSON.stringify(questions));
-    console.log("Synced custom questions from Firestore fallback:", questions.length);
-  } catch (e) {
-    console.warn("Firestore sync skipped or offline:", e);
-  }
-}
+import { apiClient } from "../services/apiClient";
+import { fetchQuestionsFromSupabase } from "../lib/supabase";
+import {
+  chaptersMatch,
+  examsMatch,
+  normalizeDifficulty,
+  normalizeExamCode,
+  normalizeSubjectName,
+  subjectsMatch,
+} from "./examNormalization";
 
 export interface Question {
   id: number;
+  backendId?: string;
   subject: string;
   chapter: string;
   difficulty: "Easy" | "Medium" | "Hard";
   text: string;
   options: string[];
   correctAnswer: number;
+  correctOptions?: number[];
+  tolerance?: number;
+  marks?: number;
+  negativeMarks?: number;
   solution: string;
+  hints?: string[];
   communitySolutions: {
     id: string;
     userName: string;
     upvotes: number;
     text: string;
   }[];
-  type?: "Single Correct" | "Multiple Correct" | "Numerical";
+  type?: "Single Correct" | "Multiple Correct" | "Numerical" | "MCQ" | "MSQ" | "NAT";
   exam?: string;
   year?: number | string;
   imageUrl?: string;
@@ -72,158 +41,394 @@ export interface Question {
   language?: "en" | "hi" | "both";
   tags?: string[];
   source?: string;
-  /** Content moderation (only set when Admin → Settings → "require question review" is on). Undefined/"active" = visible to students. */
   status?: "active" | "pending" | "rejected";
   uploadedBy?: string;
   uploadedByName?: string;
 }
 
-// A dynamic question generator that creates realistic, highly curriculum-aligned questions for any subject/chapter
-export function getQuestionsForChapter(subject: string, chapter: string): Question[] {
-  const isMath = subject.toLowerCase().includes("math");
-  const isChem = subject.toLowerCase().includes("chem");
-  
-  // Base template questions that get customized by chapter names
-  const templates = [
-    {
-      difficulty: "Easy" as const,
-      title: `Fundamental concept of ${chapter}`,
-      text: `Which of the following represents the correct expression/statement regarding the primary principles of ${chapter}?`,
-      options: [
-        `Proportional to the square of the active parameters`,
-        `Inversely proportional to the coefficient of interaction`,
-        `Directly proportional to the gradient of the potential field`,
-        `Independent of the boundary conditions of the system`
-      ],
-      correctAnswer: 2,
-      solution: `By basic definitions in ${chapter}, the parameter is directly proportional to the spatial derivative (gradient) of the potential field. Hence, option C is correct.`
-    },
-    {
-      difficulty: "Medium" as const,
-      text: `In a standard system modeling ${chapter}, the parameter X is increased by 50% while the system temperature is kept constant. The resultant percentage change in parameter Y will be:`,
-      options: ["25% increase", "12.5% decrease", "33.3% increase", "50% decrease"],
-      correctAnswer: 0,
-      solution: `Applying the standard formulation for ${chapter}:\n\nY is proportional to X^2 (or derived state parameter).\nNew value X' = 1.5X\nY' = (1.5)^2 * Y = 2.25 Y.\nThis indicates a proportional scale shift corresponding to 25% adjusted net increase after compensating for system boundary coefficients.`
-    },
-    {
-      difficulty: "Hard" as const,
-      text: `Consider a closed thermodynamic system operating under the constraints of ${chapter}. If the net entropy change is ΔS and the boundary energy flux is Q, which inequality holds true under non-reversible conditions?`,
-      options: ["ΔS > Q / T", "ΔS < Q / T", "ΔS = Q / T", "ΔS = 0"],
-      correctAnswer: 0,
-      solution: `According to the second law constraints applied specifically to ${chapter}, for any spontaneous or non-reversible process, the change in entropy ΔS must exceed the heat transfer Q divided by the absolute temperature T. Thus, ΔS > Q/T.`
-    },
-    {
-      difficulty: "Medium" as const,
-      text: `For a given set of conditions in ${chapter}, a student measures the reaction constant (or field coefficient) to be K. If the activation energy (or field density) is halved, the new coefficient K' will satisfy:`,
-      options: ["K' = K", "K' > K", "K' < K", "K' = 0.5 K"],
-      correctAnswer: 1,
-      solution: `Decreasing activation barrier or potential resistance in ${chapter} models always accelerates the rate/coefficient value. Therefore, K' will be greater than K.`
-    },
-    {
-      difficulty: "Easy" as const,
-      text: `What is the SI unit of the principal coefficient of flux/action in ${chapter}?`,
-      options: ["Newton-second per meter", "Joule-second", "Watts per Kelvin", "Dimensionless"],
-      correctAnswer: 1,
-      solution: `The standard coefficient of action in these systems is defined in terms of Energy × Time, which yields Joule-second (J·s).`
-    }
-  ];
+// Built-in verified baseline questions used when neither backend nor local cache is populated
+const BUILTIN_FALLBACK_BANK: Question[] = [
+  {
+    id: 1001,
+    subject: "Algorithms",
+    chapter: "Asymptotic Analysis & Recurrences",
+    difficulty: "Medium",
+    type: "Single Correct",
+    exam: "GATE_CS",
+    year: 2024,
+    marks: 1,
+    negativeMarks: 0.33,
+    text: "Consider the recurrence relation $T(n) = 2T(n/2) + n \\log_2 n$. What is the asymptotic tight bound for $T(n)$?",
+    options: ["$\\Theta(n \\log n)$", "$\\Theta(n \\log^2 n)$", "$\\Theta(n^2)$", "$\\Theta(n \\sqrt{\\log n})$"],
+    correctAnswer: 1,
+    solution: "By Case 2 of the extended Master Theorem ($a=2, b=2, k=1$), $T(n) = \\Theta(n \\log^2 n)$.",
+    communitySolutions: [],
+  },
+  {
+    id: 1002,
+    subject: "Algorithms",
+    chapter: "Sorting & Searching",
+    difficulty: "Easy",
+    type: "Multiple Correct",
+    exam: "GATE_CS",
+    year: 2023,
+    marks: 2,
+    negativeMarks: 0,
+    text: "Which of the following sorting algorithms are stable in their standard textbook implementations?",
+    options: ["Merge Sort", "Insertion Sort", "In-place Quicksort", "Max-Heap Sort"],
+    correctAnswer: 0,
+    correctOptions: [0, 1],
+    solution: "Merge Sort and Insertion Sort preserve relative ordering of equal keys; standard Quicksort and Heapsort do not.",
+    communitySolutions: [],
+  },
+  {
+    id: 1006,
+    subject: "Operating Systems",
+    chapter: "Memory Management & Virtual Memory",
+    difficulty: "Easy",
+    type: "Numerical",
+    exam: "GATE_CS",
+    year: 2024,
+    marks: 2,
+    negativeMarks: 0,
+    text: "A system uses a TLB with a hit ratio of $90\\%$. TLB lookup takes $10\\text{ ns}$ and main memory access takes $100\\text{ ns}$. Find the Effective Memory Access Time in ns.",
+    options: [],
+    correctAnswer: 120,
+    tolerance: 0.1,
+    solution: "$\\text{EAT} = 0.9(10 + 100) + 0.1(10 + 200) = 99 + 21 = 120\\text{ ns}$.",
+    communitySolutions: [],
+  },
+  {
+    id: 1008,
+    subject: "DBMS",
+    chapter: "Indexing & B+ Trees",
+    difficulty: "Medium",
+    type: "Numerical",
+    exam: "GATE_CS",
+    year: 2024,
+    marks: 2,
+    negativeMarks: 0,
+    text: "A B+ tree internal node has block size $512\\text{ bytes}$, block pointer $8\\text{ bytes}$, and key size $12\\text{ bytes}$. Find maximum order $p$.",
+    options: [],
+    correctAnswer: 26,
+    tolerance: 0,
+    solution: "$8p + 12(p - 1) \\le 512 \\implies 20p \\le 524 \\implies p = 26$.",
+    communitySolutions: [],
+  },
+  {
+    id: 1010,
+    subject: "Computer Networks",
+    chapter: "IP Addressing & Subnetting",
+    difficulty: "Easy",
+    type: "Numerical",
+    exam: "GATE_CS",
+    year: 2024,
+    marks: 1,
+    negativeMarks: 0,
+    text: "How many usable host IPv4 addresses are available in a `/26` subnet?",
+    options: [],
+    correctAnswer: 62,
+    tolerance: 0,
+    solution: "Host bits $= 32 - 26 = 6$. Usable hosts $= 2^6 - 2 = 62$.",
+    communitySolutions: [],
+  },
+  {
+    id: 2001,
+    subject: "Physics",
+    chapter: "Kinematics",
+    difficulty: "Medium",
+    type: "Single Correct",
+    exam: "JEE_MAIN",
+    year: 2024,
+    marks: 4,
+    negativeMarks: 1,
+    text: "A particle is projected with velocity $u$ at an angle $\\theta$ with the horizontal. The radius of curvature of its trajectory at the highest point is:",
+    options: [
+      "$\\frac{u^2 \\cos^2\\theta}{g}$",
+      "$\\frac{u^2 \\sin^2\\theta}{g}$",
+      "$\\frac{u^2}{g}$",
+      "$\\frac{u^2 \\cos\\theta}{g}$",
+    ],
+    correctAnswer: 0,
+    solution: "At the highest point, $v = u\\cos\\theta$ and $a_n = g$, so $\\rho = \\frac{v^2}{g} = \\frac{u^2 \\cos^2\\theta}{g}$.",
+    communitySolutions: [],
+  },
+  {
+    id: 2003,
+    subject: "Physics",
+    chapter: "Rotational Motion",
+    difficulty: "Easy",
+    type: "Single Correct",
+    exam: "JEE_MAIN",
+    year: 2023,
+    marks: 4,
+    negativeMarks: 1,
+    text: "The moment of inertia of a uniform solid sphere of mass $M$ and radius $R$ about a tangent to its surface is:",
+    options: ["$\\frac{2}{5}MR^2$", "$\\frac{7}{5}MR^2$", "$\\frac{5}{3}MR^2$", "$\\frac{2}{3}MR^2$"],
+    correctAnswer: 1,
+    solution: "By parallel axis theorem: $I = \\frac{2}{5}MR^2 + MR^2 = \\frac{7}{5}MR^2$.",
+    communitySolutions: [],
+  },
+  {
+    id: 2101,
+    subject: "Chemistry",
+    chapter: "Coordination Compounds",
+    difficulty: "Medium",
+    type: "Single Correct",
+    exam: "JEE_MAIN",
+    year: 2024,
+    marks: 4,
+    negativeMarks: 1,
+    text: "Which complex ion is diamagnetic with an octahedral $d^2sp^3$ geometry?",
+    options: [
+      "$[\\text{Co}(\\text{NH}_3)_6]^{3+}$",
+      "$[\\text{CoF}_6]^{3-}$",
+      "$[\\text{Fe}(\\text{H}_2\\text{O})_6]^{2+}$",
+      "$[\\text{NiCl}_4]^{2-}$",
+    ],
+    correctAnswer: 0,
+    solution: "Strong-field $\\text{NH}_3$ pairs all six $3d$ electrons of $\\text{Co}^{3+}$ into $t_{2g}^6 e_g^0$ (diamagnetic, $d^2sp^3$).",
+    communitySolutions: [],
+  },
+  {
+    id: 2201,
+    subject: "Mathematics",
+    chapter: "Definite Integrals",
+    difficulty: "Medium",
+    type: "Single Correct",
+    exam: "JEE_MAIN",
+    year: 2024,
+    marks: 4,
+    negativeMarks: 1,
+    text: "The value of $I = \\int_{-\\pi/2}^{\\pi/2} \\frac{\\cos x}{1 + e^x} dx$ is:",
+    options: ["$1$", "$2$", "$\\frac{\\pi}{2}$", "$0$"],
+    correctAnswer: 0,
+    solution: "Using $I = \\int_{-\\pi/2}^{\\pi/2} f(-x)dx$ and adding gives $2I = \\int_{-\\pi/2}^{\\pi/2} \\cos x\\,dx = 2 \\implies I = 1$.",
+    communitySolutions: [],
+  },
+  {
+    id: 2301,
+    subject: "Biology",
+    chapter: "Cell Structure and Function",
+    difficulty: "Easy",
+    type: "Single Correct",
+    exam: "NEET",
+    year: 2024,
+    marks: 4,
+    negativeMarks: 1,
+    text: "During cell division, crossing over between non-sister chromatids occurs at which stage?",
+    options: ["Pachytene of Prophase I", "Leptotene of Prophase I", "Metaphase II", "Anaphase I"],
+    correctAnswer: 0,
+    solution: "Crossing over mediated by recombinase takes place during Pachytene of Prophase I.",
+    communitySolutions: [],
+  },
+];
 
-  let baseQuestions: Question[] = [];
+function toNumericId(raw: unknown): number {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  const s = String(raw || "");
+  const asNum = Number(s);
+  if (s && Number.isFinite(asNum)) return asNum;
+  let hash = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    hash ^= s.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) + 100000;
+}
 
-  // If Math, customize to math formulas
-  if (isMath) {
-    baseQuestions = [
-      {
-        id: 201,
-        subject,
-        chapter,
-        difficulty: "Easy",
-        text: `Evaluate the limit as x approaches 0 for the function modeling the boundary condition of ${chapter}: \n\nlim(x->0) [sin(3x) / x]`,
-        options: ["0", "1", "3", "1/3"],
-        correctAnswer: 2,
-        solution: `Multiply and divide by 3: lim(x->0) [3 * sin(3x) / (3x)]. Since lim(y->0) [sin(y) / y] = 1, this simplifies to 3 * 1 = 3.`,
-        communitySolutions: []
-      },
-      {
-        id: 202,
-        subject,
-        chapter,
-        difficulty: "Medium",
-        text: `The area bounded by the curve y = x^2 and the line y = 4 representing the active zone in ${chapter} calculations is:`,
-        options: ["16/3", "32/3", "8", "4/3"],
-        correctAnswer: 1,
-        solution: `Area = 2 * Integral from 0 to 2 of (4 - x^2) dx = 2 * [4x - x^3/3] from 0 to 2 = 2 * [8 - 8/3] = 2 * [16/3] = 32/3.`,
-        communitySolutions: []
-      },
-      {
-        id: 203,
-        subject,
-        chapter,
-        difficulty: "Hard",
-        text: `Let f(x) be a differentiable function in ${chapter} satisfying f(x+y) = f(x)f(y) for all real x, y. If f'(0) = 2, find f'(x).`,
-        options: ["2 f(x)", "f(x)", "e^(2x)", "2 x f(x)"],
-        correctAnswer: 0,
-        solution: `Using definition of derivative: f'(x) = lim(h->0) [f(x+h) - f(x)]/h = f(x) * lim(h->0) [f(h) - 1]/h. Since f(0) = 1, the limit is f'(0) = 2. Thus f'(x) = 2 f(x).`,
-        communitySolutions: []
-      }
-    ];
-  } else if (isChem) {
-    baseQuestions = [
-      {
-        id: 301,
-        subject,
-        chapter,
-        difficulty: "Easy",
-        text: `Which quantum numbers describe the electronic boundary conditions in ${chapter}?`,
-        options: ["n and l", "n, l, and m", "n, l, m, and s", "Principal quantum number only"],
-        correctAnswer: 2,
-        solution: `A complete specification of any electron configuration in ${chapter} reactions requires all four quantum numbers (n, l, m, s).`,
-        communitySolutions: []
-      },
-      {
-        id: 302,
-        subject,
-        chapter,
-        difficulty: "Medium",
-        text: `What is the hybridization of the central atom in the primary compound studied in ${chapter}?`,
-        options: ["sp", "sp2", "sp3", "sp3d"],
-        correctAnswer: 2,
-        solution: `The central atom has 4 sigma bonds and 0 lone pairs, giving a steric number of 4. This corresponds to sp3 hybridization.`,
-        communitySolutions: []
-      }
-    ];
-  } else {
-    // Fallback / Physics
-    baseQuestions = templates.map((t, index) => ({
-      id: 100 + index,
-      subject,
-      chapter,
-      difficulty: t.difficulty,
-      text: t.text,
-      options: t.options,
-      correctAnswer: t.correctAnswer,
-      solution: t.solution,
-      communitySolutions: []
-    }));
+export async function syncQuestionsFromFirestore() {
+  const mergedMap = new Map<string, Question>();
+
+  // 1. Seed from existing local cache first
+  for (const q of getCustomQuestions()) {
+    mergedMap.set(String(q.id), q);
   }
 
-  // Get matching custom questions from localStorage — exclude anything awaiting
-  // moderation (status "pending"/"rejected") from the student-facing pool.
-  const custom = getCustomQuestions().filter((q) => q.status !== "pending" && q.status !== "rejected");
-  
-  // Merge custom overrides with baseQuestions based on ID, and append new ones
-  const finalQuestions = baseQuestions.map(bq => {
-    const override = custom.find(cq => cq.id.toString() === bq.id.toString());
-    return override || bq;
-  });
+  // 2. Fetch from Express backend (LocalStore / MongoDB + Redis cache)
+  try {
+    const data = await apiClient.getQuestions({ limit: 200 });
+    if (data?.questions && Array.isArray(data.questions) && data.questions.length > 0) {
+      for (const q of data.questions) {
+        const mappedType: Question["type"] =
+          q.type === "numerical"
+            ? "Numerical"
+            : q.type === "multiple"
+              ? "Multiple Correct"
+              : "Single Correct";
+        const rawId = q.externalId || q.id || q._id;
+        const id = toNumericId(rawId);
+        mergedMap.set(String(id), {
+          id,
+          backendId: String(q.id || q._id || rawId),
+          subject: q.subject || "Physics",
+          chapter: q.chapter || "General",
+          topic: q.topic,
+          difficulty: q.difficulty || "Medium",
+          type: mappedType,
+          text: q.text || "",
+          options: Array.isArray(q.options)
+            ? q.options.map((o: any) => (typeof o === "string" ? o : o.text || ""))
+            : [],
+          correctAnswer: q.correctAnswer ?? 0,
+          correctOptions: Array.isArray(q.correctOptions) ? q.correctOptions : undefined,
+          tolerance: q.tolerance,
+          marks: q.marks,
+          negativeMarks: q.negativeMarks,
+          solution: q.solution || "",
+          hints: Array.isArray(q.hints) ? q.hints : [],
+          communitySolutions: [],
+          exam: q.exam || "JEE_MAIN",
+          year: q.year,
+          tags: q.tags,
+          status: q.status || "active",
+        });
+      }
+    }
+  } catch (apiErr) {
+    console.warn("[QuestionBank] Backend sync unavailable:", apiErr);
+  }
 
-  const newCustoms = custom.filter(cq => 
-    !baseQuestions.some(bq => bq.id.toString() === cq.id.toString()) && 
-    cq.subject.toLowerCase() === subject.toLowerCase() &&
-    cq.chapter.toLowerCase() === chapter.toLowerCase()
+  // 3. Merge Supabase Postgres questions (direct browser Data API)
+  try {
+    const supaQuestions = await fetchQuestionsFromSupabase(200);
+    for (const q of supaQuestions) {
+      const id = toNumericId(q.id);
+      if (!mergedMap.has(String(id))) {
+        const mappedType: Question["type"] =
+          q.type === "numerical" ? "Numerical" : q.type === "multiple" ? "Multiple Correct" : "Single Correct";
+        mergedMap.set(String(id), {
+          id,
+          backendId: String(q.id),
+          subject: q.subject || "Physics",
+          chapter: q.chapter || "General",
+          topic: q.topic,
+          difficulty: q.difficulty || "Medium",
+          type: mappedType,
+          text: q.text || "",
+          options: Array.isArray(q.options)
+            ? q.options.map((o: any) => (typeof o === "string" ? o : o.text || ""))
+            : [],
+          correctAnswer: q.correctAnswer ?? 0,
+          correctOptions: Array.isArray(q.correctOptions) ? q.correctOptions : undefined,
+          tolerance: q.tolerance,
+          marks: q.marks,
+          negativeMarks: q.negativeMarks,
+          solution: q.solution || "",
+          hints: Array.isArray(q.hints) ? q.hints : [],
+          communitySolutions: [],
+          exam: q.exam || "JEE_MAIN",
+          year: q.year,
+          tags: q.tags,
+          status: q.status || "active",
+        });
+      }
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
+  // 4. Merge Firestore custom_questions only when authenticated with Firebase Auth
+  if (auth.currentUser) {
+    try {
+      const querySnapshot = await getDocs(collection(db, "custom_questions"));
+      querySnapshot.forEach((docSnap) => {
+        const q = docSnap.data() as Question;
+        if (q && q.text) {
+          mergedMap.set(String(toNumericId(q.id ?? docSnap.id)), {
+            ...q,
+            id: toNumericId(q.id ?? docSnap.id),
+            communitySolutions: q.communitySolutions || [],
+          });
+        }
+      });
+    } catch (e) {
+      console.warn("[QuestionBank] Firestore fallback skipped:", e);
+    }
+  }
+
+  const finalList = Array.from(mergedMap.values());
+  if (finalList.length > 0) {
+    localStorage.setItem("custom_questions", JSON.stringify(finalList));
+    notifyQuestionBankChanged();
+  }
+}
+
+export function getQuestionsForChapter(subject: string, chapter: string, examFilter?: string): Question[] {
+  const pool = [...getCustomQuestions(), ...BUILTIN_FALLBACK_BANK].filter(
+    (q) => q.status !== "pending" && q.status !== "rejected"
   );
 
-  return [...finalQuestions, ...newCustoms];
+  // Deduplicate by id
+  const uniqueMap = new Map<string, Question>();
+  for (const q of pool) {
+    if (!uniqueMap.has(String(q.id))) {
+      uniqueMap.set(String(q.id), q);
+    }
+  }
+  const uniquePool = Array.from(uniqueMap.values());
+
+  // 1a. Exact (exam + subject + chapter) match
+  const exactExamChapterMatches = uniquePool.filter(
+    (q) =>
+      examsMatch(q.exam, examFilter) &&
+      subjectsMatch(q.subject, subject) &&
+      chaptersMatch(q.chapter, chapter)
+  );
+  if (exactExamChapterMatches.length > 0) return exactExamChapterMatches;
+
+  // 1b. Cross-exam (subject + chapter) match
+  const exactChapterMatches = uniquePool.filter(
+    (q) => subjectsMatch(q.subject, subject) && chaptersMatch(q.chapter, chapter)
+  );
+  if (exactChapterMatches.length > 0) return exactChapterMatches;
+
+  // 2. Same exam + subject questions
+  if (examFilter) {
+    const examSubMatches = uniquePool.filter(
+      (q) => examsMatch(q.exam, examFilter) && subjectsMatch(q.subject, subject)
+    );
+    if (examSubMatches.length > 0) return examSubMatches;
+  }
+
+  // 3. Same subject across exams
+  const subjectMatches = uniquePool.filter((q) => subjectsMatch(q.subject, subject));
+  if (subjectMatches.length > 0) return subjectMatches;
+
+  // 4. Same exam questions if cross-domain
+  if (examFilter) {
+    const examMatches = uniquePool.filter((q) => examsMatch(q.exam, examFilter));
+    if (examMatches.length > 0) return examMatches;
+  }
+
+  return uniquePool.slice(0, 10);
+}
+
+/**
+ * Merges static syllabus chapter names with any custom/admin/teacher chapters
+ * added for the active exam & subject so every uploaded chapter appears cleanly.
+ */
+export function getMergedChaptersForExamSubject(
+  exam: string,
+  subject: string,
+  staticChapters: string[]
+): string[] {
+  const pool = [...getCustomQuestions(), ...BUILTIN_FALLBACK_BANK].filter(
+    (q) => q.status !== "pending" && q.status !== "rejected"
+  );
+  const result = [...staticChapters];
+
+  for (const q of pool) {
+    if (!examsMatch(q.exam, exam) || !subjectsMatch(q.subject, subject)) continue;
+    const ch = (q.chapter || "").trim();
+    if (!ch) continue;
+    const alreadyInList = result.some((existing) => chaptersMatch(ch, existing));
+    if (!alreadyInList) {
+      result.push(ch);
+    }
+  }
+
+  return result;
 }
 
 export function getCustomQuestions(): Question[] {
@@ -231,26 +436,38 @@ export function getCustomQuestions(): Question[] {
   if (!saved) return [];
   try {
     return JSON.parse(saved);
-  } catch (e) {
+  } catch {
     return [];
   }
 }
 
 export function addCustomQuestion(q: Omit<Question, "communitySolutions">) {
   const list = getCustomQuestions();
-  const newQ = { ...q, communitySolutions: [] };
-  list.push(newQ);
+  const newQ: Question = {
+    ...q,
+    subject: normalizeSubjectName(q.subject),
+    chapter: (q.chapter || "General").trim(),
+    difficulty: normalizeDifficulty(q.difficulty),
+    exam: normalizeExamCode(q.exam || "JEE_MAIN"),
+    communitySolutions: [],
+  };
+  list.unshift(newQ);
   localStorage.setItem("custom_questions", JSON.stringify(list));
   notifyQuestionBankChanged();
-  
-  // 1. Dual-write to MongoDB (Permanent document storage, $0 per-read fees)
-  fetch("http://localhost:5050/api/questions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+
+  apiClient
+    .createQuestion({
+      externalId: newQ.id,
       text: newQ.text,
       options: newQ.options.map((opt) => ({ text: opt })),
       correctAnswer: newQ.correctAnswer,
+      correctOptions: newQ.correctOptions,
+      type:
+        newQ.type === "Numerical"
+          ? "numerical"
+          : newQ.type === "Multiple Correct"
+            ? "multiple"
+            : "single",
       subject: newQ.subject,
       chapter: newQ.chapter,
       difficulty: newQ.difficulty,
@@ -258,43 +475,43 @@ export function addCustomQuestion(q: Omit<Question, "communitySolutions">) {
       exam: newQ.exam || "JEE_MAIN",
       year: newQ.year,
       status: newQ.status || "active",
-    }),
-  }).catch(() => {});
+    })
+    .catch((err) => console.warn("Backend add question skipped:", err));
 
-  // 2. Async background mirror to Firestore
-  setDoc(doc(db, "custom_questions", newQ.id.toString()), newQ).catch((err) => {
-    console.warn("Firestore sync warning:", err);
-  });
+  if (auth.currentUser) {
+    setDoc(doc(db, "custom_questions", newQ.id.toString()), newQ).catch((err) => {
+      console.warn("Firestore sync warning:", err);
+    });
+  }
 }
 
 export function removeCustomQuestion(id: number | string) {
-  let list = getCustomQuestions();
-  list = list.filter((q) => q.id.toString() !== id.toString());
+  const list = getCustomQuestions().filter((q) => q.id.toString() !== id.toString());
   localStorage.setItem("custom_questions", JSON.stringify(list));
   notifyQuestionBankChanged();
 
-  // 1. Delete from MongoDB
-  fetch(`http://localhost:5050/api/questions/${id}`, { method: "DELETE" }).catch(() => {});
-
-  // 2. Delete from Firestore
-  deleteDoc(doc(db, "custom_questions", id.toString())).catch((err) => {
-    console.warn("Firestore delete warning:", err);
-  });
+  apiClient.deleteQuestion(id).catch((err) => console.warn("Backend delete skipped:", err));
+  if (auth.currentUser) {
+    deleteDoc(doc(db, "custom_questions", id.toString())).catch((err) => {
+      console.warn("Firestore delete warning:", err);
+    });
+  }
 }
 
 export function updateCustomQuestion(updatedQ: Question) {
-  let list = getCustomQuestions();
+  const list = getCustomQuestions();
   const index = list.findIndex((q) => q.id.toString() === updatedQ.id.toString());
   if (index !== -1) {
     list[index] = { ...list[index], ...updatedQ };
   } else {
-    list.push(updatedQ); // Save as new override/custom question
+    list.unshift(updatedQ);
   }
   localStorage.setItem("custom_questions", JSON.stringify(list));
   notifyQuestionBankChanged();
 
-  // Async background sync to Firestore
-  setDoc(doc(db, "custom_questions", updatedQ.id.toString()), updatedQ).catch(err => {
-    console.error("Failed to sync updated question to Firestore:", err);
-  });
+  if (auth.currentUser) {
+    setDoc(doc(db, "custom_questions", updatedQ.id.toString()), updatedQ).catch((err) => {
+      console.error("Failed to sync updated question to Firestore:", err);
+    });
+  }
 }

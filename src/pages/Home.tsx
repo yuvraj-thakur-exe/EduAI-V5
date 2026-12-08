@@ -32,11 +32,10 @@ import {
   Dna,
   Share2,
   Star,
-  Youtube,
-  Instagram,
-  Twitter,
   Send,
   Bookmark,
+  BrainCircuit,
+  TrendingUp,
 } from"lucide-react";
 import { useUser } from"../context/UserContext";
 import Sidebar from"../components/Sidebar";
@@ -176,6 +175,8 @@ const Home = () => {
           },
         ]
       : [
+          { name:"GATE CS", color:"text-violet-400", bg:"bg-violet-400/10" },
+          { name:"GATE EC", color:"text-cyan-400", bg:"bg-cyan-400/10" },
           { name:"JEE Main", color:"text-blue-400", bg:"bg-blue-400/10" },
           {
             name:"JEE Advanced",
@@ -189,9 +190,7 @@ const Home = () => {
           },
           { name:"MHT-CET", color:"text-purple-400", bg:"bg-purple-400/10" },
           { name:"NDA", color:"text-amber-400", bg:"bg-amber-400/10" },
-          { name:"VITEEE", color:"text-cyan-400", bg:"bg-cyan-400/10" },
-          { name:"NEST", color:"text-pink-400", bg:"bg-pink-400/10" },
-          { name:"COMEDK", color:"text-indigo-400", bg:"bg-indigo-400/10" },
+          { name:"VITEEE", color:"text-teal-400", bg:"bg-teal-400/10" },
         ];
 
   const chapters =
@@ -356,7 +355,7 @@ const Home = () => {
         <div className="flex items-center gap-3">
           <button
             onClick={() => setIsSidebarOpen(true)}
-            className="w-12 h-12 rounded-full border-2 border-brand p-0.5 overflow-hidden focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:ring-offset-[#0f172a]"
+            className="w-12 h-12 rounded-full border-2 border-brand p-0.5 overflow-hidden focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-[#0f172a]"
           >
             <img
               src={
@@ -396,7 +395,7 @@ const Home = () => {
             <div className="absolute inset-0 bg-amber-400/20 rounded-full blur-md opacity-0 group-hover:opacity-100 transition-opacity" />
             <Trophy size={18} className="relative z-10" />
             {userRank <= 100 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 border-2 border-[#0f172a] rounded-full text-[8px] font-bold text-white flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 border-2 border-white dark:border-[#0f172a] rounded-full text-[8px] font-bold text-white flex items-center justify-center">
                 !
               </span>
             )}
@@ -488,9 +487,9 @@ const Home = () => {
             </div>
 
             {[
-              { icon:"🚶", label:"Start", threshold: 0 },
-              { icon:"🏃", label:"Running", threshold: 50 },
-              { icon:"🏁", label:"Finish", threshold: 100 },
+              { icon: <Target size={15} />, label:"Start", threshold: 0 },
+              { icon: <TrendingUp size={15} />, label:"Running", threshold: 50 },
+              { icon: <Trophy size={15} />, label:"Finish", threshold: 100 },
             ].map((step, i) => {
               const isActive = progressPercentage >= step.threshold;
               return (
@@ -502,7 +501,7 @@ const Home = () => {
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{ delay: i * 0.3 }}
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-sm shadow-xl transition-all duration-500 ${isActive ?"bg-brand text-slate-900 border-2 border-[#0F172A] shadow-brand/30 scale-110" :"bg-slate-50 dark:bg-slate-800 border-2 border-slate-600/50 text-slate-500 dark:text-slate-400"}`}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-sm shadow-xl transition-all duration-500 ${isActive ?"bg-brand text-slate-900 border-2 border-white dark:border-[#0F172A] shadow-brand/30 scale-110" :"bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-600/50 text-slate-500 dark:text-slate-400"}`}
                   >
                     {step.icon}
                   </motion.div>
@@ -649,7 +648,10 @@ const Home = () => {
               </div>
               Chapter PYQ Bank
             </h2>
-            <button className="text-indigo-400 text-xs font-bold uppercase tracking-wider hover:text-indigo-300 transition-colors bg-indigo-500/10 px-3 py-1.5 rounded-full border border-indigo-500/20">
+            <button
+              onClick={() => navigate("/app/tests", { state: { initialView: "pyq-exam-list" } })}
+              className="text-indigo-400 text-xs font-bold uppercase tracking-wider hover:text-indigo-300 transition-colors bg-indigo-500/10 px-3 py-1.5 rounded-full border border-indigo-500/20 cursor-pointer"
+            >
               View All
             </button>
           </div>
@@ -667,7 +669,7 @@ const Home = () => {
                     onClick={() => navigate(`/app/exam/${examId}`)}
                     className="w-36 h-28 bg-slate-50/60 dark:bg-slate-800/60 backdrop-blur-md rounded-[1.5rem] p-4 border border-slate-200/50 dark:border-slate-700/50 flex flex-col justify-between snap-start hover:bg-slate-100 dark:hover:bg-slate-800 dark:bg-slate-700 hover:border-slate-600 transition-all cursor-pointer relative overflow-hidden group shadow-lg"
                   >
-                    <div className="absolute -right-4 -bottom-4 w-16 h-16 bg-white/5 dark:bg-slate-900/5 rounded-full blur-xl group-hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" />
+                    <div className="absolute -right-4 -bottom-4 w-16 h-16 bg-slate-100/70 dark:bg-white/5 rounded-full blur-xl group-hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" />
                     <div
                       className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-inner ${exam.bg} ${exam.color}`}
                     >
@@ -683,9 +685,38 @@ const Home = () => {
           </div>
         </section>
 
-        {/* MARKS Tests */}
+        {/* Entrance Arena Tests & Core Tools */}
         <section className="space-y-4">
-          <h2 className="text-xl font-bold mb-4">MARKS Tests</h2>
+          <h2 className="text-xl font-bold mb-4">Entrance Arena Suite</h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mb-2">
+            <Link to="/app/mistakes" className="p-4 rounded-2xl border border-amber-500/25 bg-amber-500/5 hover:bg-amber-500/10 transition-colors flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+                <BrainCircuit size={22} />
+              </div>
+              <div className="min-w-0">
+                <div className="font-bold text-sm text-slate-900 dark:text-white truncate">Mistake Notebook</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">Leitner Spaced Repetition</div>
+              </div>
+            </Link>
+            <Link to="/app/syllabus" className="p-4 rounded-2xl border border-emerald-500/25 bg-emerald-500/5 hover:bg-emerald-500/10 transition-colors flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                <Target size={22} />
+              </div>
+              <div className="min-w-0">
+                <div className="font-bold text-sm text-slate-900 dark:text-white truncate">Syllabus Tracker</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">Weightage &amp; Exam Countdown</div>
+              </div>
+            </Link>
+            <Link to="/app/formulas" className="p-4 rounded-2xl border border-purple-500/25 bg-purple-500/5 hover:bg-purple-500/10 transition-colors flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-xl bg-purple-500/15 text-purple-500 flex items-center justify-center shrink-0">
+                <Bookmark size={22} />
+              </div>
+              <div className="min-w-0">
+                <div className="font-bold text-sm text-slate-900 dark:text-white truncate">Formula Bank</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">Quick Concept Revision Cards</div>
+              </div>
+            </Link>
+          </div>
           <div className="grid grid-cols-1 gap-4">
             <Link
               to="/app/tests"
@@ -963,17 +994,17 @@ const Home = () => {
                 >
                   <motion.div
                     whileTap={{ scale: 0.95 }}
-                    className={`min-w-[160px] bg-gradient-to-br ${chapter.color} rounded-[2rem] p-6 flex flex-col justify-between h-48 snap-start shadow-[0_8px_30px_rgb(0,0,0,0.4)] cursor-pointer relative overflow-hidden group`}
+                    className={`min-w-[160px] bg-gradient-to-br ${chapter.color} text-white rounded-[2rem] p-6 flex flex-col justify-between h-48 snap-start shadow-[0_8px_30px_rgb(0,0,0,0.25)] cursor-pointer relative overflow-hidden group`}
                   >
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 dark:bg-slate-900/10 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 group-hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" />
-                    <div className="w-12 h-12 bg-black/20 backdrop-blur-md rounded-2xl flex items-center justify-center text-white border border-slate-900/10 dark:border-white/10 shadow-inner relative z-10">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/15 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 group-hover:bg-white/25 transition-colors" />
+                    <div className="w-12 h-12 bg-black/20 backdrop-blur-md rounded-2xl flex items-center justify-center text-white border border-white/15 shadow-inner relative z-10">
                       {chapter.icon}
                     </div>
                     <div className="relative z-10 mt-4">
-                      <h3 className="font-black text-[15px] leading-tight mb-2 drop-shadow-md">
+                      <h3 className="font-black text-[15px] leading-tight mb-2 text-white drop-shadow-md">
                         {chapter.title}
                       </h3>
-                      <div className="inline-flex items-center gap-1.5 bg-black/20 backdrop-blur-sm px-2.5 py-1 rounded-lg border border-slate-900/10 dark:border-white/10">
+                      <div className="inline-flex items-center gap-1.5 bg-black/25 backdrop-blur-sm px-2.5 py-1 rounded-lg border border-white/15 text-white">
                         <FileText size={12} className="opacity-80" />
                         <p className="text-[10px] font-bold opacity-90 uppercase tracking-widest leading-none">
                           {chapter.qs} Cards
@@ -994,12 +1025,12 @@ const Home = () => {
             <div className="absolute -top-10 -right-10 w-32 h-32 bg-brand/20 blur-3xl rounded-full" />
             <div className="flex justify-between items-start mb-2 relative z-10">
               <h3 className="text-[22px] font-bold">Study with your friends</h3>
-              <button className="p-2 bg-white/5 dark:bg-slate-900/5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer active:scale-95 text-slate-600 dark:text-slate-300">
+              <button className="p-2 bg-slate-100/70 dark:bg-white/5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer active:scale-95 text-slate-600 dark:text-slate-300">
                 <Share2 size={20} />
               </button>
             </div>
             <p className="text-[15px] text-slate-600 dark:text-slate-300 mb-6 relative z-10 max-w-[85%] leading-relaxed">
-              Invite your friends to Marks app
+              Invite your friends to Entrance Arena
               <br />
               to learn together
             </p>
@@ -1007,13 +1038,13 @@ const Home = () => {
               onClick={() => {
                 if (navigator.share) {
                   navigator.share({
-                    title: "MARKS - Crack JEE & NEET",
-                    text: "Hey! I'm using MARKS app to prepare for competitive exams. Join me and practice PYQs, DPPs, and more!",
+                    title: "Entrance Arena - Crack GATE, JEE & NEET",
+                    text: "Hey! I'm using Entrance Arena to prepare for GATE, JEE & NEET. Practice PYQs, MSQs, NATs, and Mistake Drills with me!",
                     url: window.location.origin,
                   }).catch(() => {});
                 } else {
-                  navigator.clipboard.writeText(`Hey! I'm using MARKS app to prepare for competitive exams. Join me! ${window.location.origin}`);
-                  alert("Invite link copied to clipboard!");
+                  navigator.clipboard.writeText(`Hey! I'm using Entrance Arena to prepare for GATE, JEE & NEET. Join me! ${window.location.origin}`);
+                  toast.success("Invite link copied to clipboard!");
                 }
               }}
               className="w-full py-4 text-[15px] bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-bold rounded-[14px] hover:bg-slate-100 dark:hover:bg-slate-600 transition-colors relative z-10 shadow-lg shadow-white/10 dark:shadow-none active:scale-[0.98]"
@@ -1022,11 +1053,11 @@ const Home = () => {
             </button>
           </div>
 
-          {/* Enjoying MARKS? */}
+          {/* Enjoying Entrance Arena? */}
           <div className="text-center py-6">
-            <h3 className="text-2xl font-bold mb-3">Enjoying MARKS?</h3>
+            <h3 className="text-2xl font-bold mb-3">Enjoying Entrance Arena?</h3>
             <p className="text-base text-slate-600 dark:text-slate-300 mb-8 max-w-[300px] mx-auto leading-relaxed">
-              Take a minute to provide your review and rating on the Play Store.
+              Rate your study experience so we keep shipping faster tools for aspirants.
             </p>
             <div className="flex justify-center gap-2 mb-6">
               {[1, 2, 3, 4, 5].map((star) => (
@@ -1056,49 +1087,44 @@ const Home = () => {
             </button>
           </div>
 
-          {/* We're on Social Media */}
+          {/* Quick Study Shortcuts */}
           <div>
             <h3 className="text-[22px] font-bold mb-3">
-              We're on Social Media
+              Arena Quick Access
             </h3>
             <p className="text-[15px] text-slate-600 dark:text-slate-300 mb-6 leading-relaxed">
-              Follow us & share with your friends. It motivates us to keep
-              working hard for you to bring new features & keep the app FREE.
+              Jump directly to national rankings, mistake recovery drills, revision notes, or syllabus progress.
             </p>
 
             <div className="grid grid-cols-2 gap-3.5">
-              <a
-                href="#"
+              <Link
+                to="/app/leaderboard"
                 className="flex items-center gap-3.5 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-900/5 dark:border-white/5 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors active:scale-[0.98]"
               >
-                <Youtube size={26} className="text-[#ff0000]" />
-                <span className="font-bold text-[17px]">Youtube</span>
-              </a>
-              <a
-                href="#"
+                <Trophy size={24} className="text-amber-500" />
+                <span className="font-bold text-[15px]">Rankings</span>
+              </Link>
+              <Link
+                to="/app/mistakes"
                 className="flex items-center gap-3.5 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-900/5 dark:border-white/5 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors active:scale-[0.98]"
               >
-                <Instagram size={26} className="text-[#e1306c]" />
-                <span className="font-bold text-[17px]">Instagram</span>
-              </a>
-              <a
-                href="#"
+                <BrainCircuit size={24} className="text-purple-500" />
+                <span className="font-bold text-[15px]">Mistakes</span>
+              </Link>
+              <Link
+                to="/app/syllabus"
                 className="flex items-center gap-3.5 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-900/5 dark:border-white/5 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors active:scale-[0.98]"
               >
-                <Send size={26} className="text-[#2aabee] -rotate-12" />
-                <span className="font-bold text-[17px]">Telegram</span>
-              </a>
-              <a
-                href="#"
+                <Target size={24} className="text-emerald-500" />
+                <span className="font-bold text-[15px]">Syllabus</span>
+              </Link>
+              <Link
+                to="/app/notebook"
                 className="flex items-center gap-3.5 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-900/5 dark:border-white/5 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors active:scale-[0.98]"
               >
-                <Twitter
-                  size={26}
-                  className="text-[#1da1f2]"
-                  fill="currentColor"
-                />
-                <span className="font-bold text-[17px]">Twitter</span>
-              </a>
+                <Send size={24} className="text-brand" />
+                <span className="font-bold text-[15px]">Notes</span>
+              </Link>
             </div>
           </div>
         </section>

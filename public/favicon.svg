@@ -1,4 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <rect width="100" height="100" rx="22" fill="#ff6b00"/>
-  <text x="50" y="72" font-family="Arial Black,sans-serif" font-size="64" font-weight="900" fill="white" text-anchor="middle">E</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="eaGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff7a18"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#eaGrad)"/>
+  <rect x="4" y="4" width="56" height="56" rx="13" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+  <path d="M13 20H29V25.5H19V29.5H27.5V34.5H19V38.5H29V44H13V20Z" fill="#ffffff"/>
+  <path d="M39.5 20H45L53 44H47.2L45.7 39H38.6L37.1 44H31.5L39.5 20ZM40 34H44.3L42.15 26.8L40 34Z" fill="#ffffff"/>
 </svg>

@@ -4,12 +4,57 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  color-scheme: light;
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #ff6b00;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+  --accent: #fff7ed;
+  --accent-foreground: #9a3412;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
+  --ring: #ff6b00;
+  --brand-rgb: 255, 107, 0;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #020617;
+  --foreground: #f8fafc;
+  --card: #0f172a;
+  --card-foreground: #f8fafc;
+  --popover: #0f172a;
+  --popover-foreground: #f8fafc;
+  --primary: #ff6b00;
+  --primary-foreground: #ffffff;
+  --secondary: #1e293b;
+  --secondary-foreground: #f8fafc;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: rgba(255, 107, 0, 0.14);
+  --accent-foreground: #fdba74;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #ff6b00;
+  --brand-rgb: 255, 107, 0;
+}
+
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --color-brand: #ff6b00;
+  --color-brand-light: #ff8533;
   --color-brand-100: #ffe5d0;
-  /* Dark surface tokens (teacher/admin dark UI) */
+  /* Dark surface tokens */
   --color-surface-dim: #0b1326;
   --color-surface: #0b1326;
   --color-surface-container-lowest: #060e20;
@@ -28,6 +73,69 @@
   --color-edu-error: #ffb4ab;
 }
 
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+  }
+
+  select option {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+
+  .dark select option {
+    background-color: #0f172a;
+    color: #f8fafc;
+  }
+
+  .dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  .dark textarea,
+  .dark select {
+    color: var(--foreground);
+  }
+
+  .katex {
+    color: inherit;
+  }
+
+  .dark .prose {
+    color: #e2e8f0;
+    --tw-prose-body: #e2e8f0;
+    --tw-prose-headings: #ffffff;
+    --tw-prose-lead: #cbd5e1;
+    --tw-prose-links: #fdba74;
+    --tw-prose-bold: #ffffff;
+    --tw-prose-counters: #94a3b8;
+    --tw-prose-bullets: #94a3b8;
+    --tw-prose-hr: rgba(255, 255, 255, 0.12);
+    --tw-prose-quotes: #cbd5e1;
+    --tw-prose-code: #f8fafc;
+  }
+}
+
 @utility perspective-1000 {
   perspective: 1000px;
 }
@@ -36,21 +144,26 @@
   width: auto;
   padding: 0.625rem 0.875rem;
   border-radius: 0.5rem;
-  border: 1px solid rgb(226 232 240);
+  border: 1px solid rgb(203 213 225);
   background: white;
   font-size: 0.875rem;
   color: rgb(15 23 42);
 }
 .dark .input {
   background: rgb(15 23 42);
-  border-color: rgb(255 255 255 / 0.1);
-  color: white;
+  border-color: rgb(255 255 255 / 0.14);
+  color: rgb(248 250 252);
+}
+.input::placeholder {
+  color: rgb(100 116 139);
+}
+.dark .input::placeholder {
+  color: rgb(148 163 184);
 }
 .input:focus {
   outline: 2px solid var(--color-brand);
   outline-offset: -1px;
 }
-
 
 .hide-scrollbar {
   -ms-overflow-style: none;
@@ -62,31 +175,50 @@
 
 @utility bg-grid-pattern {
   background-size: 24px 24px;
+  background-image: linear-gradient(to right, rgba(15, 23, 42, 0.05) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(15, 23, 42, 0.05) 1px, transparent 1px);
+}
+.dark .bg-grid-pattern {
   background-image: linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
                     linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
 }
 
-/* ── Glass Design System (Teacher / Admin dark UI) ────────────────── */
+/* ── Glass Design System (Theme-aware Teacher / Admin / Portal UI) ── */
 .glass {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.82);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+.dark .glass {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
 }
 .glass-hover:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(248, 250, 252, 0.96);
   transform: translateY(-2px);
   transition: all 0.25s ease;
 }
+.dark .glass-hover:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
 .glass-sidebar {
-  background: rgba(23, 31, 51, 0.85);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(20px);
+  border-right: 1px solid rgba(15, 23, 42, 0.08);
+}
+.dark .glass-sidebar {
+  background: rgba(23, 31, 51, 0.88);
   border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 .glass-topbar {
-  background: rgba(11, 19, 38, 0.6);
+  background: rgba(255, 255, 255, 0.86);
   backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+}
+.dark .glass-topbar {
+  background: rgba(11, 19, 38, 0.72);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 .primary-gradient {
   background: linear-gradient(135deg, #8083ff 0%, #494bd6 100%);
@@ -109,6 +241,8 @@
 }
 .glow-primary { box-shadow: 0 0 20px rgba(128, 131, 255, 0.25); }
 .glow-brand { box-shadow: 0 0 20px rgba(255, 107, 0, 0.2); }
-::-webkit-scrollbar { width: 5px; height: 5px; }
-::-webkit-scrollbar-track { background: rgba(255,255,255,0.02); }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 8px; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.04); }
+.dark ::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.02); }
+::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.18); border-radius: 8px; }
+.dark ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 8px; }

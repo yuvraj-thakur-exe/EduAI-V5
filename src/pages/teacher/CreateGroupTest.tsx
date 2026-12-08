@@ -9,8 +9,8 @@ import { createGroupTest } from "../../services/groupTestsDB";
 import type { ExamGroup } from "../../types/schema";
 import type { Question } from "../../utils/questionBank";
 import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
-import { Search, ClipboardPlus, CheckCircle2, Circle, Layers } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Search, ClipboardPlus, CheckCircle2, Circle, Layers, Plus } from "lucide-react";
 
 export default function CreateGroupTest() {
   const { user } = useUser();
@@ -52,12 +52,20 @@ export default function CreateGroupTest() {
 
   const toggleQ = (id: number) => {
     const next = new Set(selected);
-    next.has(id) ? next.delete(id) : next.add(id);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
     setSelected(next);
   };
   const toggleGroup = (id: string) => {
     const next = new Set(groupIds);
-    next.has(id) ? next.delete(id) : next.add(id);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
     setGroupIds(next);
   };
   const selectAllFiltered = () => setSelected(new Set([...selected, ...filtered.map((q) => q.id)]));
@@ -191,12 +199,12 @@ export default function CreateGroupTest() {
               <div className="text-center py-16 text-slate-400 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-200 dark:border-white/10 p-6">
                 <p className="text-sm font-medium mb-3">No questions in the question bank yet.</p>
                 <div className="flex justify-center gap-3">
-                  <a href="/teacher/upload" className="px-4 py-2 rounded-xl bg-brand text-white text-xs font-semibold shadow-sm">
-                    ✍️ Upload Question
-                  </a>
-                  <a href="/admin/import" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                    📄 Bulk CSV Import
-                  </a>
+                  <Link to="/teacher/upload" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand text-white text-xs font-semibold shadow-sm">
+                    <Plus size={14} /> Upload Question
+                  </Link>
+                  <Link to="/teacher/tests" className="px-4 py-2 rounded-xl border border-slate-300 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    My Tests
+                  </Link>
                 </div>
               </div>
             )}

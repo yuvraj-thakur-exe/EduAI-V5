@@ -6,6 +6,7 @@ import React, {
   useCallback,
 } from "react";
 import { auth, db } from "../firebase";
+import { syncProfileToSqlConnect } from "../services/dataConnectService";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -344,8 +345,8 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     if (currentQs >= dailyGoal && currentQs > 0 && !goalNotified) {
-      sendPushNotification("Daily Goal Reached! 🎉",
-        `Awesome job! You've solved ${currentQs} questions today.`,
+      sendPushNotification("Daily Goal Reached",
+        `Great job! You've solved ${currentQs} questions today.`,
       );
       setGoalNotified(true);
     } else if (currentQs < dailyGoal) {
@@ -357,7 +358,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
     if (user && streak > 0) {
       const streakNotified = sessionStorage.getItem("streakNotified");
       if (!streakNotified) {
-        sendPushNotification("Keep it up! 🔥",
+        sendPushNotification("Keep Going",
           `You're on a ${streak}-day study streak!`,
         );
         sessionStorage.setItem("streakNotified","true");
@@ -370,7 +371,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
       const testNotified = sessionStorage.getItem("testNotified");
       if (!testNotified) {
         setTimeout(() => {
-          sendPushNotification("Upcoming Test Reminder 📝","Your JEE Mock Test starts in 2 hours. Get ready!",
+          sendPushNotification("Upcoming Test Reminder","Your mock test session is ready when you are.",
           );
         }, 5000);
         sessionStorage.setItem("testNotified","true");
@@ -400,6 +401,15 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
     }>,
   ) => {
     if (!user) return;
+    if (!auth.currentUser || localStorage.getItem("eduai_guest_mode") === "true") {
+      try {
+        const stored = JSON.parse(localStorage.getItem("entrancearena_guest_profile") || "{}");
+        localStorage.setItem("entrancearena_guest_profile", JSON.stringify({ ...stored, ...data }));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return;
+    }
     try {
       if (data.name && auth.currentUser) {
         await updateProfile(auth.currentUser, { displayName: data.name });
@@ -407,6 +417,11 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
       // Note: updating email would require re-auth and updateEmail(), skip for now or implement if requested.
       
       await setDoc(doc(db,"users", user.uid), data, { merge: true });
+      syncProfileToSqlConnect({
+        displayName: data.name || user.name,
+        role: user.role || "student",
+        targetExam: data.field === "Medical" ? "NEET" : "GATE CS",
+      }).catch(() => {});
       if (data.profilePic !== undefined || data.name !== undefined) {
         const publicUpdates: any = {};
         if (data.profilePic !== undefined) publicUpdates.profilePic = data.profilePic;
@@ -419,6 +434,10 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
         );
       }
     } catch (error) {
+      if (!auth.currentUser || localStorage.getItem("eduai_guest_mode") === "true") {
+        console.warn("Offline/guest profile save fallback:", error);
+        return;
+      }
       handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
     }
   };
@@ -476,6 +495,55 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => mediaQuery.removeEventListener("change", handleChange);
   }, [theme]);
 
+  const hydrateGuestProgress = useCallback((guestUid: string) => {
+    try {
+      const raw = localStorage.getItem(`ea_guest_progress_${guestUid}`) || localStorage.getItem("ea_guest_progress_default");
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      const todayStr = new Date().toISOString().split("T")[0];
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayStr = yesterday.toISOString().split("T")[0];
+
+      setPointsEarned(saved.pointsEarned || 0);
+      setTotalAttempts(saved.totalAttempts || 0);
+      setTotalCorrect(saved.totalCorrect || 0);
+      setAccuracy(saved.accuracy || 0);
+      if (saved.chapterProgress) setChapterProgress(saved.chapterProgress);
+      if (Array.isArray(saved.activityHistory)) setActivityHistory(saved.activityHistory);
+
+      if (saved.currentQsDate === todayStr) {
+        setCurrentQs(saved.currentQs || 0);
+        setDailyPoints(saved.dailyPoints || 0);
+      } else {
+        setCurrentQs(0);
+        setDailyPoints(0);
+      }
+
+      if (
+        saved.streak > 0 &&
+        saved.lastCompletedDate !== todayStr &&
+        saved.lastCompletedDate !== yesterdayStr
+      ) {
+        setStreak(0);
+      } else {
+        setStreak(saved.streak || 0);
+      }
+    } catch {
+      // Ignore corrupt guest progress cache
+    }
+  }, []);
+
+  const persistGuestProgress = useCallback((guestUid: string, nextState: Record<string, any>) => {
+    try {
+      const payload = JSON.stringify(nextState);
+      localStorage.setItem(`ea_guest_progress_${guestUid}`, payload);
+      localStorage.setItem("ea_guest_progress_default", payload);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
+
   useEffect(() => {
     // Test connection
     const testConnection = async () => {
@@ -522,7 +590,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
           const guestRoleOverride = firebaseUser.isAnonymous ? (localStorage.getItem("eduai_guest_role") || "student") : null;
           let currentRole = guestRoleOverride || "user";
           let currentName = firebaseUser.displayName || (firebaseUser.isAnonymous ? (guestRoleOverride === "admin" ? "Guest Admin" : "Guest Student") : "Student");
-          let currentEmail = firebaseUser.email || (firebaseUser.isAnonymous ? "guest@eduai.app" : "no-email@example.com");
+          let currentEmail = firebaseUser.email || (firebaseUser.isAnonymous ? "guest@entrancearena.app" : "no-email@example.com");
 
           if (!userDocSnap || !userDocSnap.exists()) {
             const localSessionId = localStorage.getItem("mark_session_id") || Math.random().toString(36).substring(2) + Date.now().toString(36);
@@ -553,6 +621,12 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
             };
             try {
               await setDoc(userDocRef, newUser);
+              syncProfileToSqlConnect({
+                displayName: currentName,
+                role: currentRole,
+                targetExam: "GATE CS",
+                targetYear: 2027,
+              }).catch(() => {});
               await setDoc(doc(db, "users_public", firebaseUser.uid), {
                 uid: firebaseUser.uid,
                 name: newUser.name,
@@ -798,7 +872,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
           console.error("Error fetching user data, setting fallback authenticated user:", error);
           setUser({
             uid: firebaseUser.uid,
-            email: firebaseUser.email || (firebaseUser.isAnonymous ? "guest@eduai.app" : "student@eduai.app"),
+            email: firebaseUser.email || (firebaseUser.isAnonymous ? "guest@entrancearena.app" : "student@entrancearena.app"),
             name: firebaseUser.displayName || (firebaseUser.isAnonymous ? "Guest Student" : "Student"),
             role: "user",
             instituteId: null,
@@ -810,15 +884,17 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
       } else {
         if (localStorage.getItem("eduai_guest_mode") === "true") {
           const guestUid = localStorage.getItem("eduai_guest_uid") || "guest_demo";
+          const guestRole = localStorage.getItem("eduai_guest_role") || "user";
           setUser({
             uid: guestUid,
-            email: "guest@eduai.app",
-            name: "Guest Student",
-            role: "user",
+            email: "guest@entrancearena.app",
+            name: guestRole === "admin" ? "Guest Admin" : guestRole === "teacher" ? "Guest Teacher" : "Guest Student",
+            role: guestRole,
             instituteId: null,
             examGroupId: null,
             linkedStudentIds: [],
           });
+          hydrateGuestProgress(guestUid);
           setLoading(false);
         } else {
           setUser(null);
@@ -914,6 +990,12 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
         sessionId: session_id,
       };
       await setDoc(userDocRef, newUser);
+      syncProfileToSqlConnect({
+        displayName: name,
+        role: roleFields.role,
+        targetExam: "GATE CS",
+        targetYear: 2027,
+      }).catch(() => {});
       await setDoc(doc(db, "users_public", userCredential.user.uid), {
         uid: userCredential.user.uid,
         name: name,
@@ -940,6 +1022,26 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const loginAnonymously = async (asRole: string = "student") => {
     localStorage.setItem("eduai_guest_role", asRole);
+    const useFirebaseAnon = (import.meta as any).env?.VITE_ENABLE_FIREBASE_ANON === "true";
+    if (!useFirebaseAnon) {
+      const existingGuestUid = localStorage.getItem("eduai_guest_uid");
+      const guestUid = existingGuestUid || `guest_${asRole}`;
+      localStorage.setItem("eduai_guest_mode", "true");
+      localStorage.setItem("eduai_guest_uid", guestUid);
+      setUser({
+        uid: guestUid,
+        email: "guest@entrancearena.app",
+        name: asRole === "admin" ? "Guest Admin" : asRole === "teacher" ? "Guest Teacher" : "Guest Student",
+        role: asRole,
+        instituteId: null,
+        examGroupId: null,
+        linkedStudentIds: [],
+      });
+      hydrateGuestProgress(guestUid);
+      setLoading(false);
+      import("../lib/supabase").then((m) => m.ensureSupabaseSession().catch(() => null)).catch(() => {});
+      return;
+    }
     try {
       await signInAnonymously(auth);
       localStorage.removeItem("eduai_guest_mode");
@@ -956,7 +1058,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
         localStorage.setItem("eduai_guest_uid", guestUid);
         setUser({
           uid: guestUid,
-          email: "guest@eduai.app",
+          email: "guest@entrancearena.app",
           name: asRole === "admin" ? "Guest Admin" : asRole === "teacher" ? "Guest Teacher" : "Guest Student",
           role: asRole,
           instituteId: null,
@@ -998,6 +1100,98 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
     dppCorrectQuestions?: number,
   ) => {
     if (!user) return;
+
+    // Guest / offline mode: update state cleanly & persist to localStorage so reload preserves progress
+    if (!auth.currentUser || localStorage.getItem("eduai_guest_mode") === "true") {
+      const todayStr = new Date().toISOString().split("T")[0];
+      const nextCurrentQs = currentQs + questionsSolved;
+      const nextPointsEarned = pointsEarned + points;
+      const nextDailyPoints = dailyPoints + points;
+
+      let attemptsInc = 0;
+      let correctInc = 0;
+      if (dppTotalQuestions !== undefined && dppCorrectQuestions !== undefined) {
+        attemptsInc = dppTotalQuestions;
+        correctInc = dppCorrectQuestions;
+      } else if (isCorrect !== undefined && !isReattempt) {
+        attemptsInc = 1;
+        correctInc = isCorrect ? 1 : 0;
+      }
+      const nextTotalAttempts = totalAttempts + attemptsInc;
+      const nextTotalCorrect = totalCorrect + correctInc;
+      const nextOverallAcc =
+        nextTotalAttempts > 0 ? Math.round((nextTotalCorrect / nextTotalAttempts) * 100) : accuracy;
+
+      let nextChapterProgress = { ...chapterProgress };
+      if (chapterId) {
+        const ch = nextChapterProgress[chapterId] || {
+          completed: false,
+          accuracy: 0,
+          score: 0,
+          questionsSolved: 0,
+        };
+        const solvedDelta = questionsSolved > 0 ? questionsSolved : attemptsInc > 0 ? attemptsInc : 1;
+        const newChapQs = ch.questionsSolved + solvedDelta;
+        const newChapAcc =
+          newChapQs === 0
+            ? 0
+            : Math.round((ch.accuracy * ch.questionsSolved + accuracy * solvedDelta) / newChapQs);
+        nextChapterProgress[chapterId] = {
+          ...ch,
+          questionsSolved: newChapQs,
+          accuracy: newChapAcc,
+          score: ch.score + points,
+          completed: newChapQs >= 5,
+        };
+      }
+
+      const nextHistory = activityHistory.includes(todayStr)
+        ? activityHistory
+        : questionsSolved > 0 || attemptsInc > 0
+          ? [...activityHistory, todayStr]
+          : activityHistory;
+
+      let nextStreak = streak;
+      let nextLastCompleted: string | undefined;
+      if (nextCurrentQs >= dailyGoal && currentQs < dailyGoal) {
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+        const yesterdayStr = yesterday.toISOString().split("T")[0];
+        const prevRaw = localStorage.getItem(`ea_guest_progress_${user.uid}`);
+        const prevLast = prevRaw ? JSON.parse(prevRaw).lastCompletedDate : undefined;
+        if (prevLast === yesterdayStr) nextStreak = streak + 1;
+        else if (prevLast !== todayStr) nextStreak = Math.max(1, streak);
+        nextLastCompleted = todayStr;
+      } else if (nextCurrentQs > 0 && streak === 0) {
+        nextStreak = 1;
+        nextLastCompleted = todayStr;
+      }
+
+      setCurrentQs(nextCurrentQs);
+      setPointsEarned(nextPointsEarned);
+      setDailyPoints(nextDailyPoints);
+      setTotalAttempts(nextTotalAttempts);
+      setTotalCorrect(nextTotalCorrect);
+      setAccuracy(nextOverallAcc);
+      setChapterProgress(nextChapterProgress);
+      setActivityHistory(nextHistory);
+      if (nextStreak !== streak) setStreak(nextStreak);
+
+      persistGuestProgress(user.uid, {
+        currentQs: nextCurrentQs,
+        currentQsDate: todayStr,
+        pointsEarned: nextPointsEarned,
+        dailyPoints: nextDailyPoints,
+        streak: nextStreak,
+        lastCompletedDate: nextLastCompleted,
+        totalAttempts: nextTotalAttempts,
+        totalCorrect: nextTotalCorrect,
+        accuracy: nextOverallAcc,
+        chapterProgress: nextChapterProgress,
+        activityHistory: nextHistory,
+      });
+      return;
+    }
 
     const today = new Date();
     const dateStr = today.toISOString().split("T")[0];
@@ -1105,7 +1299,10 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
               completed: newChapQs >= 5, // Example threshold for completion
             },
           };
+          setChapterProgress(newChapterProgress);
         }
+        setCurrentQs(newQs);
+        setDailyPoints((prev) => prev + points);
 
         let newStreak = userData.streak || 0;
         let lastCompletedDate = userData.lastCompletedDate;
@@ -1159,6 +1356,10 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
         );
       }
     } catch (error) {
+      if (!auth.currentUser || localStorage.getItem("eduai_guest_mode") === "true") {
+        console.warn("Guest/offline activity save skipped:", error);
+        return;
+      }
       handleFirestoreError(
         error,
         OperationType.WRITE,

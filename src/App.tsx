@@ -1,4 +1,5 @@
-import { useEffect, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
+import { ConfigProvider, theme as antdTheme } from "antd";
 import { lazyRetry as lazy } from "./utils/lazyRetry";
 import { syncQuestionsFromFirestore } from "./utils/questionBank";
 import {
@@ -72,6 +73,8 @@ const ParentRemarks = lazy(() => import("./pages/parent/ParentRemarks"));
 const ParentNotifications = lazy(() => import("./pages/parent/ParentNotifications"));
 const ParentReports = lazy(() => import("./pages/parent/ParentReports"));
 const StudentAnalyticsPage = lazy(() => import("./pages/StudentAnalytics"));
+const MistakeNotebook = lazy(() => import("./pages/MistakeNotebook"));
+const SyllabusTracker = lazy(() => import("./pages/SyllabusTracker"));
 
 // Teacher
 
@@ -146,16 +149,39 @@ function RouteLoadingFallback() {
 function AppLayout() {
   const location = useLocation();
   const isAppRoute = location.pathname.startsWith("/app");
+  const [isDark, setIsDark] = useState(() =>
+    typeof document !== "undefined" ? document.documentElement.classList.contains("dark") : true
+  );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains("dark"));
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
 
   return (
-    <div
-      className={`min-h-screen font-sans ${isAppRoute ? "bg-white dark:bg-slate-900" : "bg-slate-50 dark:bg-slate-900"}`}
+    <ConfigProvider
+      theme={{
+        algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+        token: {
+          colorPrimary: "#ff6b00",
+        },
+      }}
     >
-      <Toaster theme="dark" position="top-center" />
-      <PlatformBanner />
-      <Outlet />
-      {isAppRoute && <BottomNav />}
-    </div>
+      <div
+        className={`min-h-screen font-sans text-slate-900 dark:text-slate-100 transition-colors ${
+          isAppRoute ? "bg-slate-50 dark:bg-slate-950" : "bg-slate-50 dark:bg-slate-950"
+        }`}
+      >
+        <Toaster theme={isDark ? "dark" : "light"} position="top-center" />
+        <PlatformBanner />
+        <Outlet />
+        {isAppRoute && <BottomNav />}
+      </div>
+    </ConfigProvider>
   );
 }
 
@@ -220,6 +246,9 @@ function App() {
             <Route path="/app/leaderboard" element={<Leaderboard />} />
             <Route path="/app/analytics" element={<StudentAnalyticsPage />} />
             <Route path="/app/analysis" element={<AnalysisDashboard />} />
+            <Route path="/app/mistakes" element={<MistakeNotebook />} />
+            <Route path="/app/bookmarks" element={<MistakeNotebook />} />
+            <Route path="/app/syllabus" element={<SyllabusTracker />} />
 
             <Route path="/app/formulas/create" element={<CreateFormula />} />
             <Route

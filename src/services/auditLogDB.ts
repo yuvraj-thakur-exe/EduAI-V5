@@ -1,4 +1,4 @@
-import { db } from "../firebase";
+import { db, auth } from "../firebase";
 import { collection, addDoc, getDocs, query, orderBy, limit as qlimit } from "firebase/firestore";
 
 export interface AuditLogEntry {
@@ -21,6 +21,11 @@ export async function logAudit(actorUid: string, actorName: string, action: stri
 }
 
 export async function listRecentAuditLogs(take = 50): Promise<AuditLogEntry[]> {
-  const snap = await getDocs(query(col(), orderBy("createdAt", "desc"), qlimit(take)));
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+  if (!auth.currentUser) return [];
+  try {
+    const snap = await getDocs(query(col(), orderBy("createdAt", "desc"), qlimit(take)));
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+  } catch {
+    return [];
+  }
 }

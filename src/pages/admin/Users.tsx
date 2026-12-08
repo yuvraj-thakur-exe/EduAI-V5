@@ -81,7 +81,11 @@ export default function Users() {
 
   const toggleSelect = (uid: string) => {
     const next = new Set(selected);
-    next.has(uid) ? next.delete(uid) : next.add(uid);
+    if (next.has(uid)) {
+      next.delete(uid);
+    } else {
+      next.add(uid);
+    }
     setSelected(next);
   };
 

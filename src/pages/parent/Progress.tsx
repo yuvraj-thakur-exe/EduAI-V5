@@ -35,9 +35,9 @@ export default function Progress() {
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData}>
               <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-              <XAxis dataKey="name" fontSize={12} />
-              <YAxis fontSize={12} />
-              <Tooltip />
+              <XAxis dataKey="name" fontSize={12} stroke="#94a3b8" />
+              <YAxis fontSize={12} stroke="#94a3b8" />
+              <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} />
               <Line type="monotone" dataKey="score" stroke="#ff6b00" strokeWidth={2.5} dot={{ r: 3 }} />
             </LineChart>
           </ResponsiveContainer>

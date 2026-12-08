@@ -12,7 +12,7 @@ import { useUser } from "../../context/UserContext";
 import { toast } from "sonner";
 import {
   ArrowLeft, Trophy, CalendarCheck, MessageSquare, TrendingUp,
-  BookOpen, Target, Trash2, Eye, EyeOff, Send, CheckCircle2, XCircle
+  BookOpen, Target, Trash2, Eye, EyeOff, Send, CheckCircle2, XCircle, AlertTriangle
 } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, BarChart, Bar } from "recharts";
 import StatCard from "../../components/layout/StatCard";
@@ -119,7 +119,7 @@ export default function StudentDetail() {
       <div className="flex gap-1 border-b border-slate-200 dark:border-white/10">
         {TABS.map(t => (
           <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2.5 text-sm font-medium capitalize border-b-2 -mb-px transition-colors ${tab===t ? "border-brand text-brand" : "border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"}`}>
+            className={`px-4 py-2.5 text-sm font-medium capitalize border-b-2 -mb-px transition-colors ${tab===t ? "border-brand text-brand" : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"}`}>
             {t} {t==="remarks" && remarks.length > 0 && <span className="ml-1 text-xs bg-brand/10 text-brand px-1.5 py-0.5 rounded-full">{remarks.length}</span>}
           </button>
         ))}
@@ -134,8 +134,8 @@ export default function StudentDetail() {
               <div className="h-48"><ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData}>
                   <CartesianGrid strokeDasharray="3 3" opacity={0.15}/>
-                  <XAxis dataKey="test" fontSize={10}/><YAxis fontSize={10}/>
-                  <Tooltip formatter={(v: any) => [v, "Score"]}/>
+                  <XAxis dataKey="test" fontSize={10} stroke="#94a3b8"/><YAxis fontSize={10} stroke="#94a3b8"/>
+                  <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} formatter={(v: any) => [v, "Score"]}/>
                   <Line type="monotone" dataKey="score" stroke="#ff6b00" strokeWidth={2} dot={{ r: 3 }}/>
                   <Line type="monotone" dataKey="max" stroke="#94a3b8" strokeWidth={1} strokeDasharray="4 2" dot={false}/>
                 </LineChart>
@@ -148,8 +148,8 @@ export default function StudentDetail() {
               <div className="h-48"><ResponsiveContainer width="100%" height="100%">
                 <BarChart data={accuracyData}>
                   <CartesianGrid strokeDasharray="3 3" opacity={0.15}/>
-                  <XAxis dataKey="test" fontSize={10}/><YAxis unit="%" fontSize={10} domain={[0,100]}/>
-                  <Tooltip formatter={(v: any) => [`${v}%`,"Accuracy"]}/>
+                  <XAxis dataKey="test" fontSize={10} stroke="#94a3b8"/><YAxis unit="%" fontSize={10} domain={[0,100]} stroke="#94a3b8"/>
+                  <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} formatter={(v: any) => [`${v}%`,"Accuracy"]}/>
                   <Bar dataKey="acc" fill="#6366f1" radius={[4,4,0,0]}/>
                 </BarChart>
               </ResponsiveContainer></div>
@@ -230,7 +230,7 @@ export default function StudentDetail() {
             <div className="text-center py-4">
               <p className={`text-5xl font-black mb-2 ${attendancePct < 75 ? "text-red-500" : attendancePct < 90 ? "text-amber-500" : "text-emerald-500"}`}>{attendancePct}%</p>
               <p className="text-slate-500 text-sm">Attendance rate (last 30 sessions)</p>
-              {attendancePct < 75 && <p className="mt-3 text-sm text-red-500 bg-red-500/10 rounded-xl px-4 py-2 inline-block">⚠ Below 75% — consider notifying parents</p>}
+              {attendancePct < 75 && <p className="mt-3 text-sm text-red-500 bg-red-500/10 rounded-xl px-4 py-2 inline-flex items-center gap-1.5"><AlertTriangle size={15} /> Below 75% — consider notifying parents</p>}
             </div>
           ) : <p className="text-sm text-slate-500 text-center py-8">No attendance data yet.</p>}
         </div>

@@ -308,6 +308,22 @@ const Profile = () => {
       const currentYear = today.getFullYear();
       const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
 
+      if (!auth.currentUser || localStorage.getItem("eduai_guest_mode") === "true") {
+        setActivityData(
+          Array.from({ length: daysInMonth }).map((_, i) => ({
+            day: i + 1,
+            level: 0,
+            questionsSolved: 0,
+            accuracy: 0,
+            timeSpent: 0,
+            pointsEarned: 0,
+            dateStr: `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`,
+            goalCompleted: false,
+          }))
+        );
+        return;
+      }
+
       try {
         const q = query(collection(db, `users/${user.uid}/activity`));
         const querySnapshot = await getDocs(q);
@@ -356,6 +372,9 @@ const Profile = () => {
         );
         setActivityData(newActivityData);
       } catch (error) {
+        if (!auth.currentUser || localStorage.getItem("eduai_guest_mode") === "true") {
+          return;
+        }
         handleFirestoreError(
           error,
           OperationType.GET,
@@ -370,7 +389,7 @@ const Profile = () => {
   // Personal Info State
   const [personalInfo, setPersonalInfo] = useState({
     name: user?.name ||"Student Name",
-    email: user?.email ||"student@example.com",
+    email: user?.email || "student@entrancearena.app",
     phone:"",
     dob:"",
     gender:"Male",
@@ -642,17 +661,22 @@ const Profile = () => {
                 <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   App Theme
                 </label>
-                <select
-                  value={theme}
-                  onChange={(e) =>
-                    setTheme(e.target.value as"light" |"dark" |"system")
-                  }
-                  className="w-full p-4 bg-slate-50/50 dark:bg-slate-800/50 border border-slate-900/5 dark:border-white/5 rounded-2xl text-slate-900 dark:text-white outline-none focus:border-brand transition-colors appearance-none"
-                >
-                  <option value="dark">Dark Mode</option>
-                  <option value="light">Light Mode</option>
-                  <option value="system">System Default</option>
-                </select>
+                <div className="grid grid-cols-3 gap-2">
+                  {(["light", "dark", "system"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setTheme(mode)}
+                      className={`py-3 px-4 rounded-xl text-xs font-bold capitalize border transition-all ${
+                        theme === mode
+                          ? "bg-brand text-slate-900 border-brand shadow-md shadow-brand/20"
+                          : "bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-brand/50"
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="space-y-2">
                 <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
@@ -798,7 +822,7 @@ const Profile = () => {
                     className="hidden"
                   />
                 </div>
-                <div className="absolute -bottom-1 -right-1 w-8 h-8 bg-brand rounded-full flex items-center justify-center border-4 border-[#0f172a]">
+                <div className="absolute -bottom-1 -right-1 w-8 h-8 bg-brand rounded-full flex items-center justify-center border-4 border-white dark:border-[#0f172a]">
                   <Star size={14} fill="white" />
                 </div>
               </div>
@@ -834,8 +858,8 @@ const Profile = () => {
                   <h3 className="font-bold text-sm text-slate-600 dark:text-slate-300">
                     Activity Map
                   </h3>
-                  <span className="text-xs font-bold text-brand bg-brand/10 px-2 py-1 rounded-lg">
-                    {streak} Day Streak! 🔥
+                  <span className="text-xs font-bold text-brand bg-brand/10 px-2.5 py-1 rounded-lg inline-flex items-center gap-1">
+                    <Sparkles size={13} /> {streak} Day Streak
                   </span>
                 </div>
 
@@ -956,7 +980,7 @@ const Profile = () => {
                         }
                         return (
                           <div className="grid grid-cols-3 gap-3">
-                            <div className="bg-white/5 dark:bg-slate-900/50 p-3 rounded-lg text-center">
+                            <div className="bg-slate-100/80 dark:bg-slate-800/60 p-3 rounded-lg text-center">
                               <div className="text-lg font-black text-brand">
                                 {data.questionsSolved}
                               </div>
@@ -964,7 +988,7 @@ const Profile = () => {
                                 Qs Solved
                               </div>
                             </div>
-                            <div className="bg-white/5 dark:bg-slate-900/50 p-3 rounded-lg text-center">
+                            <div className="bg-slate-100/80 dark:bg-slate-800/60 p-3 rounded-lg text-center">
                               <div className="text-lg font-black text-emerald-500">
                                 {data.accuracy}%
                               </div>
@@ -972,7 +996,7 @@ const Profile = () => {
                                 Accuracy
                               </div>
                             </div>
-                            <div className="bg-white/5 dark:bg-slate-900/50 p-3 rounded-lg text-center">
+                            <div className="bg-slate-100/80 dark:bg-slate-800/60 p-3 rounded-lg text-center">
                               <div className="text-lg font-black text-blue-500">
                                 {data.timeSpent}m
                               </div>

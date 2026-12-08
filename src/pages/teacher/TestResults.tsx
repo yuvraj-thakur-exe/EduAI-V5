@@ -59,9 +59,9 @@ export default function TestResults() {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData}>
               <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-              <XAxis dataKey="name" fontSize={11} />
-              <YAxis fontSize={11} />
-              <Tooltip />
+              <XAxis dataKey="name" fontSize={11} stroke="#94a3b8" />
+              <YAxis fontSize={11} stroke="#94a3b8" />
+              <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: 10, color: "var(--card-foreground)" }} itemStyle={{ color: "var(--card-foreground)" }} />
               <Bar dataKey="score" radius={[6, 6, 0, 0]}>
                 {chartData.map((_, i) => <Cell key={i} fill="#ff6b00" fillOpacity={0.85} />)}
               </Bar>

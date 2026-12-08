@@ -6,7 +6,7 @@ import { config } from "../config/env.js";
 try {
   dns.setServers(["8.8.8.8", "1.1.1.1"]);
   dns.setDefaultResultOrder("ipv4first");
-} catch (e) {
+} catch {
   // Ignore in environments where setting DNS servers is restricted
 }
 
@@ -18,17 +18,25 @@ export async function connectMongoDB(): Promise<boolean> {
     return true;
   }
 
+  if (!config.mongodbUri) {
+    lastError = "MONGODB_URI not configured; using persistent local store";
+    console.log("[MongoDB] MONGODB_URI not set; running with persistent local database.");
+    return false;
+  }
+
   try {
-    console.log("[MongoDB] Connecting to MongoDB Atlas cluster...");
+    console.log("[MongoDB] Connecting to MongoDB cluster...");
     await mongoose.connect(config.mongodbUri, {
-      serverSelectionTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 4000,
       socketTimeoutMS: 30000,
       autoIndex: true,
     });
 
     isConnected = true;
     lastError = null;
-    console.log(`[MongoDB] Connected successfully to host: ${mongoose.connection.host}, database: ${mongoose.connection.name}`);
+    console.log(
+      `[MongoDB] Connected successfully to host: ${mongoose.connection.host}, database: ${mongoose.connection.name}`
+    );
 
     mongoose.connection.on("error", (err) => {
       console.error("[MongoDB] Connection error:", err.message);
@@ -37,18 +45,14 @@ export async function connectMongoDB(): Promise<boolean> {
     });
 
     mongoose.connection.on("disconnected", () => {
-      console.warn("[MongoDB] Disconnected from MongoDB Atlas.");
+      console.warn("[MongoDB] Disconnected from MongoDB.");
       isConnected = false;
     });
 
     return true;
   } catch (error: any) {
     lastError = error.message;
-    console.warn("⚠️  [MongoDB] Atlas connection could not be established:", error.message);
-    if (error.message.includes("IP that isn't whitelisted") || error.message.includes("whitelist")) {
-      console.warn("👉  Tip: Whitelist your IP in MongoDB Atlas: Security > Network Access > Add IP Address (or 0.0.0.0/0 for anywhere).");
-    }
-    // Don't crash process, allow server to boot with in-memory fallback
+    console.warn("[MongoDB] Connection unavailable, using persistent local store:", error.message);
     return false;
   }
 }

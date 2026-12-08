@@ -1,4 +1,4 @@
-query ListInstitutes @auth(level: PUBLIC, insecureReason: "Public directory query for all active institutes") {
+query ListInstitutes @auth(level: PUBLIC, insecureReason: "Public directory query for active coaching institutes") {
   institutes(orderBy: [{ name: ASC }]) {
     id
     name
@@ -9,7 +9,7 @@ query ListInstitutes @auth(level: PUBLIC, insecureReason: "Public directory quer
   }
 }
 
-query GetUserProfile @auth(level: USER) {
+query GetUserProfile @auth(level: USER_ANON) {
   user(key: { uid_expr: "auth.uid" }) {
     uid
     email
@@ -23,8 +23,8 @@ query GetUserProfile @auth(level: USER) {
   }
 }
 
-query ListBatches($instituteId: UUID!) @auth(level: PUBLIC, insecureReason: "Publicly visible institute batch schedules") {
-  batches(where: { institute: { id: { eq: $instituteId }}}) {
+query ListBatches($instituteId: UUID!) @auth(level: PUBLIC, insecureReason: "Publicly visible batch directory") {
+  batches(where: { institute: { id: { eq: $instituteId } } }) {
     id
     name
     code
@@ -34,10 +34,10 @@ query ListBatches($instituteId: UUID!) @auth(level: PUBLIC, insecureReason: "Pub
   }
 }
 
-query GetTopPerformers($examTarget: String!) @auth(level: PUBLIC, insecureReason: "Public exam leaderboard") {
+query GetTopPerformers($examTarget: String!) @auth(level: PUBLIC, insecureReason: "Public leaderboard standings") {
   performanceSummaries(
-    where: { examTarget: { eq: $examTarget }},
-    orderBy: [{ percentile: DESC }],
+    where: { examTarget: { eq: $examTarget } }
+    orderBy: [{ percentile: DESC }]
     limit: 50
   ) {
     id
@@ -49,5 +49,89 @@ query GetTopPerformers($examTarget: String!) @auth(level: PUBLIC, insecureReason
       displayName
       email
     }
+  }
+}
+
+query ListQuestionsByExam($exam: String) @auth(level: PUBLIC, insecureReason: "Public practice question bank") {
+  questionItems(
+    where: { exam: { eq: $exam }, status: { eq: "active" } }
+    limit: 100
+  ) {
+    id
+    externalKey
+    exam
+    subject
+    chapter
+    topic
+    type
+    difficulty
+    text
+    optionsJson
+    correctAnswer
+    marks
+    negativeMarks
+    tolerance
+    solution
+  }
+}
+
+query ListMyTestAttempts @auth(level: USER_ANON) {
+  testAttemptRecords(
+    where: { studentUid: { eq_expr: "auth.uid" } }
+    orderBy: [{ submittedAt: DESC }]
+    limit: 50
+  ) {
+    id
+    examId
+    examTitle
+    examType
+    totalScore
+    maximumMarks
+    accuracy
+    correctCount
+    incorrectCount
+    unattemptedCount
+    totalTimeSec
+    submittedAt
+  }
+}
+
+query ListMyMistakes @auth(level: USER_ANON) {
+  mistakeEntryRecords(
+    where: { studentUid: { eq_expr: "auth.uid" } }
+    orderBy: [{ createdAt: DESC }]
+    limit: 100
+  ) {
+    id
+    questionId
+    examTitle
+    subject
+    chapter
+    errorCategory
+    questionText
+    userAnswer
+    correctAnswer
+    personalNotes
+    boxStage
+    nextReviewDate
+    revisionCount
+    isMastered
+    createdAt
+  }
+}
+
+query ListMySyllabusTopics @auth(level: USER_ANON) {
+  syllabusTopicRecords(
+    where: { studentUid: { eq_expr: "auth.uid" } }
+    limit: 300
+  ) {
+    topicKey
+    exam
+    subject
+    chapter
+    status
+    priority
+    confidence
+    updatedAt
   }
 }

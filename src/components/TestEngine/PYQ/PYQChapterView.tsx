@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ArrowLeft,
@@ -23,11 +23,12 @@ import {
   History,
   ListOrdered,
 } from "lucide-react";
-import { getQuestionsForChapter } from "../../../utils/questionBank";
+import { getQuestionsForChapter, syncQuestionsFromFirestore } from "../../../utils/questionBank";
+import type { ExamType } from "../types";
 import { useUser } from "../../../context/UserContext";
 
 interface PYQChapterViewProps {
-  exam: "JEE Main" | "NEET";
+  exam: ExamType | string;
   subject: string;
   chapter: string;
   onBack: () => void;
@@ -46,6 +47,18 @@ const PYQChapterView: React.FC<PYQChapterViewProps> = ({
   );
 
   const { getQuestionAttemptsToday } = useUser();
+  const [questionsVersion, setQuestionsVersion] = useState(0);
+
+  useEffect(() => {
+    syncQuestionsFromFirestore();
+    const onRefresh = () => setQuestionsVersion((v) => v + 1);
+    window.addEventListener("eduai_questions_changed", onRefresh);
+    window.addEventListener("storage", onRefresh);
+    return () => {
+      window.removeEventListener("eduai_questions_changed", onRefresh);
+      window.removeEventListener("storage", onRefresh);
+    };
+  }, []);
 
   // Filter States
   const [hideOutOfSyllabus, setHideOutOfSyllabus] = useState(false);
@@ -77,7 +90,7 @@ const PYQChapterView: React.FC<PYQChapterViewProps> = ({
 
   // Load real questions from the question bank for the active chapter
   const chapterQuestions = useMemo(() => {
-    const rawQuestions = getQuestionsForChapter(subject, chapter);
+    const rawQuestions = getQuestionsForChapter(subject, chapter, exam);
     return rawQuestions.map((q, i) => {
       const types = ["Single Correct", "Multiple Correct", "Numerical"];
       const qType = (q as any).type || types[q.id % 3];
@@ -103,7 +116,7 @@ const PYQChapterView: React.FC<PYQChapterViewProps> = ({
         isOutOfSyllabus,
       };
     });
-  }, [subject, chapter, exam, getQuestionAttemptsToday]);
+  }, [subject, chapter, exam, questionsVersion, getQuestionAttemptsToday]);
 
   // Comprehensive filter logic for PYQs
   const filteredQuestions = useMemo(() => {
@@ -390,7 +403,7 @@ const PYQChapterView: React.FC<PYQChapterViewProps> = ({
                         e.stopPropagation();
                         onSelectQuestion(q.id);
                       }}
-                      className="flex items-center gap-2 text-xs font-bold text-slate-900 bg-brand/10 hover:bg-brand/20 border border-brand/30 px-3 py-1.5 rounded-lg transition-colors"
+                      className="flex items-center gap-2 text-xs font-bold text-brand dark:text-orange-300 bg-brand/10 hover:bg-brand/20 border border-brand/30 px-3 py-1.5 rounded-lg transition-colors"
                     >
                       <PlayCircle size={14} /> Attempt Option
                     </button>
@@ -777,7 +790,7 @@ const PYQChapterView: React.FC<PYQChapterViewProps> = ({
                                   }`}
                                 >
                                   {tempPyqYears.includes(yearVal) && (
-                                    <Check size={14} className="text-white dark:text-slate-900" />
+                                    <Check size={14} className="text-white" />
                                   )}
                                 </div>
                                 <span className="text-slate-700 dark:text-slate-200 text-sm font-medium">

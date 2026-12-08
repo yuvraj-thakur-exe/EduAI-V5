@@ -11,6 +11,9 @@ import {
   GraduationCap,
 } from"lucide-react";
 
+import { apiClient } from "../../services/apiClient";
+import { Play, Cpu } from "lucide-react";
+
 interface TestsHomeProps {
   onBack: () => void;
   onCreateTest: () => void;
@@ -18,6 +21,7 @@ interface TestsHomeProps {
   onSolveDPPs: () => void;
   onViewTestSeries: (id: string) => void;
   onViewClassTests: () => void;
+  onStartOfficialMock?: (examData: any) => void;
 }
 
 const TestsHome: React.FC<TestsHomeProps> = ({
@@ -27,18 +31,83 @@ const TestsHome: React.FC<TestsHomeProps> = ({
   onSolveDPPs,
   onViewTestSeries,
   onViewClassTests,
+  onStartOfficialMock,
 }) => {
+  const [backendExams, setBackendExams] = React.useState<any[]>([]);
+  const [loadingExamId, setLoadingExamId] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    apiClient
+      .getExams()
+      .then((res) => {
+        if (res?.success && Array.isArray(res.exams)) {
+          setBackendExams(res.exams);
+        }
+      })
+      .catch((err) => console.warn("Mock exams load skipped:", err));
+  }, []);
+
+  const launchBackendExam = async (examId: string) => {
+    if (!onStartOfficialMock) return;
+    setLoadingExamId(examId);
+    try {
+      const res = await apiClient.getExamById(examId);
+      const exam = res?.exam;
+      if (!exam) return;
+      const explicitQuestions = (exam.sections || []).flatMap((sec: any) =>
+        (sec.questions || []).map((q: any) => ({
+          id: String(q.id || q._id),
+          type: q.type === "numerical" ? "Numerical" : q.type === "multiple" ? "MSQ" : "MCQ",
+          subject: q.subject || sec.subject,
+          chapter: q.chapter,
+          topic: q.topic,
+          text: q.text,
+          options: q.type === "numerical" ? undefined : (q.options || []).map((o: any) => o.text || o),
+          correctAnswer:
+            q.type === "numerical"
+              ? Number(q.correctAnswer)
+              : q.options?.[q.correctAnswer]?.text ?? q.options?.[q.correctAnswer] ?? "",
+          correctOptions: q.correctOptions,
+          tolerance: q.tolerance ?? 0.01,
+          explanation: q.solution || "",
+          hints: q.hints || [],
+          points: q.marks ?? sec.marksPerCorrect ?? 4,
+          negativePoints:
+            q.negativeMarks ?? (q.type === "numerical" || q.type === "multiple" ? 0 : Math.abs(sec.negativeMarks ?? 1)),
+        }))
+      );
+      onStartOfficialMock({
+        id: exam.id || exam._id,
+        name: exam.title,
+        exam: exam.examType === "GATE_CS" ? "GATE CS" : exam.examType === "GATE_EC" ? "GATE EC" : exam.examType === "NEET" ? "NEET" : "JEE Main",
+        duration: exam.durationMinutes || 180,
+        questionCount: explicitQuestions.length,
+        subjects: Array.from(new Set(explicitQuestions.map((q: any) => q.subject))),
+        explicitQuestions,
+      });
+    } finally {
+      setLoadingExamId(null);
+    }
+  };
+
   const testSeries = [
     {
+      id: "4",
+      title: "GATE CS 2026 Full Pattern CBT Series",
+      subtitle: "MCQ + MSQ + NAT with GATE Scientific Calculator",
+      image: "https://api.dicebear.com/9.x/glass/svg?seed=gatecs",
+      students: "18k+",
+    },
+    {
       id: "1",
-      title: "JEE Main 2024 Full Mock Series",
+      title: "JEE Main 2026 Full Mock Series",
       subtitle: "15 Full Length Tests with detailed analysis",
       image: "https://api.dicebear.com/9.x/glass/svg?seed=jee1",
       students: "12k+",
     },
     {
       id: "2",
-      title: "Chapter-wise PYQ Series (2019-2023)",
+      title: "Chapter-wise PYQ Series (2019-2025)",
       subtitle: "Topic-wise sorted previous year questions",
       image: "https://api.dicebear.com/9.x/glass/svg?seed=pyq1",
       students: "45k+",
@@ -64,7 +133,7 @@ const TestsHome: React.FC<TestsHomeProps> = ({
             <ArrowLeft size={24} />
           </button>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold">MARKS Tests</h1>
+            <h1 className="text-xl font-bold">Entrance Arena Tests</h1>
             <div className="w-5 h-5 bg-brand rounded-md flex items-center justify-center">
               <Star
                 size={12}
@@ -308,6 +377,51 @@ const TestsHome: React.FC<TestsHomeProps> = ({
           </motion.div>
         </div>
 
+        {/* Live Backend Official CBT Mock Exams */}
+        {backendExams.length > 0 && (
+          <div className="pt-4">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Cpu size={18} className="text-brand" />
+                  Official CBT Mock Exams
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Instant scoring, rank/percentile predictor & automated mistake logging
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {backendExams.map((exam) => (
+                <div
+                  key={exam.id || exam._id}
+                  className="p-5 rounded-3xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-slate-800/50 flex items-center justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <span className="px-2 py-0.5 rounded-md bg-brand/15 text-brand text-xs font-bold">
+                      {exam.examType}
+                    </span>
+                    <h4 className="font-bold text-base text-slate-900 dark:text-white mt-1.5 truncate">
+                      {exam.title}
+                    </h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      {exam.durationMinutes} min · {exam.totalMarks} marks
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => launchBackendExam(exam.id || exam._id)}
+                    disabled={loadingExamId === (exam.id || exam._id)}
+                    className="px-4 py-2.5 rounded-xl bg-brand text-slate-900 font-bold text-xs flex items-center gap-1.5 shrink-0 hover:bg-brand/90 disabled:opacity-50"
+                  >
+                    <Play size={14} />
+                    {loadingExamId === (exam.id || exam._id) ? "Loading..." : "Start"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Section: Test Series */}
         <div className="pt-8">
           <div className="mb-8 flex items-center justify-between">
@@ -325,8 +439,11 @@ const TestsHome: React.FC<TestsHomeProps> = ({
               </p>
             </div>
             <div className="hidden sm:block">
-              <button className="text-brand text-xs font-bold uppercase tracking-wider hover:text-blue-400 transition-colors bg-brand/5 px-4 py-2 rounded-full border border-brand/20 hover:bg-brand/10">
-                View All
+              <button
+                onClick={onViewPYQs}
+                className="text-brand text-xs font-bold uppercase tracking-wider hover:text-blue-400 transition-colors bg-brand/5 px-4 py-2 rounded-full border border-brand/20 hover:bg-brand/10"
+              >
+                Browse PYQs
               </button>
             </div>
           </div>
@@ -349,7 +466,7 @@ const TestsHome: React.FC<TestsHomeProps> = ({
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-100 dark:from-slate-900 via-slate-100/40 dark:via-slate-900/40 to-transparent z-10" />
                   <div className="absolute top-4 right-4 z-20">
-                    <span className="px-3 py-1.5 bg-white/10 dark:bg-slate-900/10 backdrop-blur-md rounded-full text-[10px] font-bold text-slate-900 dark:text-white uppercase tracking-widest border border-slate-900/20 dark:border-white/20 shadow-sm">
+                    <span className="px-3 py-1.5 bg-slate-200/70 dark:bg-white/10 backdrop-blur-md rounded-full text-[10px] font-bold text-slate-900 dark:text-white uppercase tracking-widest border border-slate-900/20 dark:border-white/20 shadow-sm">
                       {series.students} Active
                     </span>
                   </div>

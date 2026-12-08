@@ -43,9 +43,17 @@ import AnalysisDashboard from "./AnalysisDashboard";
 import { addNote } from "../utils/firestoreNotesDB";
 import Scratchpad from "../components/Scratchpad";
 import { getTestReports } from "../utils/analysis";
-import { getQuestionsForChapter, getCustomQuestions } from "../utils/questionBank";
+import {
+  getQuestionsForChapter,
+  getCustomQuestions,
+  getMergedChaptersForExamSubject,
+  syncQuestionsFromFirestore,
+} from "../utils/questionBank";
+import { chaptersMatch, examsMatch, subjectsMatch } from "../utils/examNormalization";
+import { fetchUnifiedBookmarks, toggleUnifiedBookmark } from "../services/bookmarksSync";
+import { toast } from "sonner";
 import { collection, onSnapshot } from "firebase/firestore";
-import { db } from "../firebase";
+import { db, auth } from "../firebase";
 
 // PYQ Period options and realistic question scaling factors
 export const PYQ_WINDOWS = [
@@ -136,6 +144,8 @@ export default function ExamDashboard() {
 
   // Auto-update total MCQ as admin adds or deletes questions in real-time
   useEffect(() => {
+    syncQuestionsFromFirestore();
+
     // 1. Same-window custom event from dataService & questionBank
     const handleQuestionsChanged = () => {
       setQuestionsVersion((v) => v + 1);
@@ -157,24 +167,30 @@ export default function ExamDashboard() {
       bc.onmessage = () => {
         setQuestionsVersion((v) => v + 1);
       };
-    } catch {}
+    } catch {
+      // BroadcastChannel unavailable in this browser context
+    }
 
-    // 4. Cloud Firestore real-time listener for instant cross-device updates
+    // 4. Cloud Firestore real-time listener when authenticated
     let unsubscribe: (() => void) | null = null;
-    try {
-      const qCol = collection(db, "custom_questions");
-      unsubscribe = onSnapshot(
-        qCol,
-        (snapshot) => {
-          const list = snapshot.docs.map((d) => d.data());
-          localStorage.setItem("custom_questions", JSON.stringify(list));
-          setQuestionsVersion((v) => v + 1);
-        },
-        (err) => {
-          console.warn("[ExamDashboard] Firestore question listener:", err);
-        }
-      );
-    } catch {}
+    if (auth.currentUser) {
+      try {
+        const qCol = collection(db, "custom_questions");
+        unsubscribe = onSnapshot(
+          qCol,
+          (snapshot) => {
+            const list = snapshot.docs.map((d) => d.data());
+            localStorage.setItem("custom_questions", JSON.stringify(list));
+            setQuestionsVersion((v) => v + 1);
+          },
+          (err) => {
+            console.warn("[ExamDashboard] Firestore question listener:", err);
+          }
+        );
+      } catch {
+        // Ignore offline/unauthenticated snapshot init errors
+      }
+    }
 
     return () => {
       window.removeEventListener("eduai_questions_changed", handleQuestionsChanged);
@@ -323,15 +339,55 @@ export default function ExamDashboard() {
   const [editTargetName, setEditTargetName] = useState(targetExamName);
   const [daysLeft, setDaysLeft] = useState(0);
 
-  // Interactive state for questions
-  const [bookmarkedQs, setBookmarkedQs] = useState<Record<number, boolean>>({});
+  // Interactive state for questions (synced globally via bookmarksSync)
+  const [bookmarkedQs, setBookmarkedQs] = useState<Record<string, boolean>>({});
   const [savedToNotebook, setSavedToNotebook] = useState<
     Record<number, boolean>
   >({});
+
+  useEffect(() => {
+    const loadBookmarks = async () => {
+      const list = await fetchUnifiedBookmarks(user?.uid);
+      const map: Record<string, boolean> = {};
+      list.forEach((b) => {
+        map[String(b.questionId)] = true;
+      });
+      setBookmarkedQs(map);
+    };
+    loadBookmarks();
+    const onChanged = () => {
+      loadBookmarks();
+    };
+    window.addEventListener("ea_bookmarks_changed", onChanged);
+    return () => window.removeEventListener("ea_bookmarks_changed", onChanged);
+  }, [user?.uid]);
+
+  const handleToggleBookmark = async (q: any) => {
+    const key = String(q.id);
+    const nextVal = !bookmarkedQs[key];
+    setBookmarkedQs((prev) => ({ ...prev, [key]: nextVal }));
+    try {
+      const res = await toggleUnifiedBookmark(user?.uid, {
+        questionId: q.id,
+        subject: q.subject || activeTab,
+        chapter: q.chapter || activeChapter?.name || "",
+        difficulty: q.difficulty || "Medium",
+        text: q.text || "",
+        options: q.options || [],
+        correctAnswer: q.correctAnswer ?? 0,
+        solution: q.solution || "",
+        source: `PYQ - ${examKey}`,
+      });
+      toast.success(res.bookmarked ? "Added to Bookmarks & Notebook" : "Removed from Bookmarks");
+    } catch {
+      toast.error("Could not sync bookmark.");
+    }
+  };
+
   // Load real questions from the question bank for the active chapter
   const chapterQuestions = useMemo(() => {
     if (!activeChapter || activeTab === "Home") return [];
-    const rawQuestions = getQuestionsForChapter(activeTab, activeChapter.name);
+    const rawQuestions = getQuestionsForChapter(activeTab, activeChapter.name, examKey);
     return rawQuestions.map((q) => {
       const types = ["Single Correct", "Multiple Correct", "Numerical"];
       const qType = (q as any).type || types[q.id % 3];
@@ -355,7 +411,7 @@ export default function ExamDashboard() {
         isOutOfSyllabus,
       };
     });
-  }, [activeChapter, activeTab, examKey, getQuestionAttemptsToday]);
+  }, [activeChapter, activeTab, examKey, questionsVersion, getQuestionAttemptsToday]);
 
   // Comprehensive filter logic for PYQs in both views
   const filteredQuestions = useMemo(() => {
@@ -438,7 +494,8 @@ export default function ExamDashboard() {
   // Generate chapters based on the real syllabus data for the active subject
   const currentChapters = useMemo(() => {
     if (activeTab === "Home") return [];
-    const subjectChapters = (examData[activeTab as SubjectType] || []) as string[];
+    const staticChapters = (examData[activeTab as SubjectType] || []) as string[];
+    const subjectChapters = getMergedChaptersForExamSubject(examKey, activeTab, staticChapters);
     const qsMultiplier = pyqYearMultipliers[pyqYear] || 25;
 
     const getChapterTrend = (chapterName: string, index: number, period: string) => {
@@ -500,18 +557,24 @@ export default function ExamDashboard() {
       const classLevel = index % 2 === 0 ? "11th" : "12th";
       const unitNum = (index % 5) + 1;
 
-      // Custom questions added for this specific chapter by admin
+      // Custom questions added for this specific exam + subject + chapter by admin/teacher
       const customForCh = customQuestions.filter(
         (q) =>
-          q.subject?.toLowerCase() === activeTab.toLowerCase() &&
-          q.chapter?.toLowerCase() === chapterName.toLowerCase()
+          examsMatch(q.exam, examKey) &&
+          subjectsMatch(q.subject, activeTab) &&
+          chaptersMatch(q.chapter, chapterName)
       ).length;
 
       const totalQs = qsMultiplier + customForCh;
 
-      // Real solved and correct count strictly from student test reports
-      const solvedQs = Math.min(totalQs, realSolvedByChapterMap[chapterName] || 0);
-      const correctQs = Math.min(solvedQs, realCorrectByChapterMap[chapterName] || 0);
+      // Real solved and correct count strictly from student test reports & chapter practice
+      const findChapterStat = (map: Record<string, number>) => {
+        if (map[chapterName] !== undefined) return map[chapterName];
+        const matchedKey = Object.keys(map).find((k) => chaptersMatch(k, chapterName));
+        return matchedKey ? map[matchedKey] : 0;
+      };
+      const solvedQs = Math.min(totalQs, findChapterStat(realSolvedByChapterMap));
+      const correctQs = Math.min(solvedQs, findChapterStat(realCorrectByChapterMap));
       const accuracy =
         solvedQs > 0 ? ((correctQs / solvedQs) * 100).toFixed(1) : "0.0";
 
@@ -542,7 +605,7 @@ export default function ExamDashboard() {
         unit: `Unit ${unitNum}`,
       };
     });
-  }, [activeTab, examData, pyqYear, realSolvedByChapterMap, realCorrectByChapterMap, globalTrendPeriod]);
+  }, [activeTab, examData, examKey, customQuestions, pyqYear, realSolvedByChapterMap, realCorrectByChapterMap, globalTrendPeriod]);
 
   const filteredAndSortedChapters = useMemo(() => {
     let result = [...currentChapters];
@@ -598,20 +661,25 @@ export default function ExamDashboard() {
       {};
 
     availableSubjects.forEach((subject) => {
-      const subjectChapters = (examData[subject as SubjectType] || []) as string[];
+      const staticChapters = (examData[subject as SubjectType] || []) as string[];
+      const subjectChapters = getMergedChaptersForExamSubject(examKey, subject as string, staticChapters);
       const qsMultiplier = pyqYearMultipliers[pyqYear] || 25;
 
-      // Count custom questions added by admin for this subject
+      // Count custom questions added by admin/teacher for this exam + subject
       const customForSub = customQuestions.filter(
-        (q) => q.subject?.toLowerCase() === (subject as string).toLowerCase()
+        (q) => examsMatch(q.exam, examKey) && subjectsMatch(q.subject, subject as string)
       ).length;
 
       // Base total for syllabus chapters + all custom questions in this subject
       const baseTotal = subjectChapters.length * qsMultiplier;
       const total = baseTotal + customForSub;
 
-      // Real solved questions strictly from user test reports
-      const solved = Math.min(total, realSolvedMap[subject as string] || 0);
+      // Real solved questions from test reports + chapter-wise practice in this subject
+      const chapterSolvedTotal = subjectChapters.reduce((sum, chName) => {
+        const matchedKey = Object.keys(realSolvedByChapterMap).find((k) => chaptersMatch(k, chName));
+        return sum + (matchedKey ? realSolvedByChapterMap[matchedKey] : 0);
+      }, 0);
+      const solved = Math.min(total, Math.max(realSolvedMap[subject as string] || 0, chapterSolvedTotal));
 
       const data = {
         solved,
@@ -636,7 +704,7 @@ export default function ExamDashboard() {
             <div className="relative">
               <button
                 onClick={() => setShowPyqDropdown(!showPyqDropdown)}
-                className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 bg-black/20 backdrop-blur-md px-4 py-2 rounded-full border border-slate-900/10 dark:border-white/10 hover:text-slate-900 dark:hover:text-white hover:bg-black/30 hover:border-slate-900/20 dark:hover:border-white/20 transition-all shadow-lg"
+                className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-200/80 dark:bg-black/20 backdrop-blur-md px-4 py-2 rounded-full border border-slate-900/10 dark:border-white/10 hover:text-slate-900 dark:hover:text-white hover:bg-slate-300/80 dark:hover:bg-black/30 hover:border-slate-900/20 dark:hover:border-white/20 transition-all shadow-lg"
               >
                 {pyqYear} PYQ{""}
                 <ChevronDown
@@ -743,7 +811,7 @@ export default function ExamDashboard() {
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-900 dark:text-white bg-white/10 dark:bg-slate-900/10 px-2 py-0.5 rounded-md text-xs border border-slate-900/5 dark:border-white/5">
+                      <span className="text-slate-900 dark:text-white bg-slate-200/70 dark:bg-white/10 px-2 py-0.5 rounded-md text-xs border border-slate-900/5 dark:border-white/5">
                         {progress.solved}{""}
                         <span className="text-slate-500 dark:text-slate-400 font-medium">
                           / {progress.total}
@@ -913,7 +981,7 @@ export default function ExamDashboard() {
                     {chapter.name}
                   </h4>
                   <div className="flex items-center gap-3">
-                    <span className="text-sm font-bold text-slate-600 dark:text-slate-300 bg-white/5 dark:bg-slate-900/50 px-2.5 py-1 rounded-md border border-slate-200/50 dark:border-slate-700/50">
+                    <span className="text-sm font-bold text-slate-600 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/60 px-2.5 py-1 rounded-md border border-slate-200/50 dark:border-slate-700/50">
                       {chapter.solvedQs}
                       <span className="text-slate-500 dark:text-slate-400">
                         /{chapter.totalQs} Qs
@@ -937,7 +1005,7 @@ export default function ExamDashboard() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-center p-3.5 rounded-xl bg-white/5 dark:bg-slate-900/50 border border-slate-200/50 dark:border-slate-700/50 group-hover:bg-brand group-hover:border-brand transition-all text-slate-500 dark:text-slate-400 group-hover:text-slate-900 shadow-inner">
+                <div className="flex items-center justify-center p-3.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/50 dark:border-slate-700/50 group-hover:bg-brand group-hover:border-brand transition-all text-slate-500 dark:text-slate-400 group-hover:text-slate-900 shadow-inner">
                   <ChevronRight size={20} />
                 </div>
               </div>
@@ -1046,7 +1114,7 @@ export default function ExamDashboard() {
           }}
           className="p-6 bg-gradient-to-br from-brand to-blue-600 text-white rounded-[2rem] font-bold flex flex-col items-center justify-center gap-3 shadow-[0_0_30px_rgba(37,99,235,0.3)] hover:scale-[1.02] hover:-rotate-1 transition-all duration-300 group border border-blue-400/30 overflow-hidden relative"
         >
-          <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 dark:bg-slate-900/10 rounded-full blur-2xl group-hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-slate-200/70 dark:bg-white/10 rounded-full blur-2xl group-hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" />
           <Target
             size={32}
             className="group-hover:scale-110 transition-transform relative z-10 drop-shadow-lg"
@@ -1062,7 +1130,7 @@ export default function ExamDashboard() {
           }}
           className="p-6 bg-slate-50/80 dark:bg-slate-800/80 backdrop-blur-md text-slate-900 dark:text-white rounded-[2rem] font-bold flex flex-col items-center justify-center gap-3 border border-slate-200 dark:border-slate-700 hover:bg-slate-100/80 dark:hover:bg-slate-700/80 hover:border-slate-500 hover:scale-[1.02] transition-all duration-300 shadow-xl group relative overflow-hidden"
         >
-          <div className="absolute top-0 left-0 w-32 h-32 bg-white/5 dark:bg-slate-900/5 rounded-full blur-2xl group-hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" />
+          <div className="absolute top-0 left-0 w-32 h-32 bg-slate-100/70 dark:bg-white/5 rounded-full blur-2xl group-hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" />
           <LayoutGrid
             size={32}
             className="text-slate-500 dark:text-slate-400 group-hover:text-slate-900 dark:hover:text-white transition-colors relative z-10"
@@ -1071,7 +1139,7 @@ export default function ExamDashboard() {
             <span className="text-lg tracking-wide group-hover:text-slate-900 dark:hover:text-white text-slate-700 dark:text-slate-200 transition-colors">
               Topic Wise PYQs
             </span>
-            <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest bg-white/5 dark:bg-slate-900/50 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 mt-1">
+            <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest bg-slate-100/80 dark:bg-slate-800/60 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 mt-1">
               2 Topics
             </span>
           </div>
@@ -1308,7 +1376,7 @@ export default function ExamDashboard() {
               ) : (
                 <div className="space-y-6">
                   {topicFilteredQuestions.map((q, i) => {
-                    const isBookmarked = bookmarkedQs[q.id];
+                    const isBookmarked = !!bookmarkedQs[String(q.id)];
 
                     return (
                       <div
@@ -1320,9 +1388,10 @@ export default function ExamDashboard() {
                             state: {
                               questionIndex: qIndex >= 0 ? qIndex : 0,
                               source: "chapter-wise-pyq",
+                              exam: examKey,
                               subject: activeTab,
                               chapterName: activeChapter.name,
-                              chapterId: activeChapter.id,
+                              chapterId: activeChapter.name,
                             },
                           });
                         }}
@@ -1348,10 +1417,7 @@ export default function ExamDashboard() {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setBookmarkedQs((prev) => ({
-                                  ...prev,
-                                  [q.id]: !prev[q.id],
-                                }));
+                                handleToggleBookmark(q);
                               }}
                               className={`p-1.5 rounded-lg transition-colors ${isBookmarked ?"bg-blue-500/20 text-blue-500" :"bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
                             >
@@ -1501,7 +1567,7 @@ export default function ExamDashboard() {
                 </div>
               ) : (
                 filteredQuestions.map((q, i) => {
-                  const isBookmarked = bookmarkedQs[q.id];
+                  const isBookmarked = !!bookmarkedQs[String(q.id)];
 
                   return (
                     <div
@@ -1513,9 +1579,10 @@ export default function ExamDashboard() {
                           state: {
                             questionIndex: qIndex >= 0 ? qIndex : 0,
                             source: "chapter-wise-pyq",
+                            exam: examKey,
                             subject: activeTab,
                             chapterName: activeChapter.name,
-                            chapterId: activeChapter.id,
+                            chapterId: activeChapter.name,
                           },
                         });
                       }}
@@ -1541,10 +1608,7 @@ export default function ExamDashboard() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              setBookmarkedQs((prev) => ({
-                                ...prev,
-                                [q.id]: !prev[q.id],
-                              }));
+                              handleToggleBookmark(q);
                             }}
                             className={`p-1.5 rounded-lg transition-colors ${isBookmarked ?"bg-blue-500/20 text-blue-500" :"bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
                           >
@@ -1601,7 +1665,7 @@ export default function ExamDashboard() {
             </div>
           ) : (
             categoryQuestions.map((q, i) => {
-              const isBookmarked = bookmarkedQs[q.id];
+              const isBookmarked = !!bookmarkedQs[String(q.id)];
 
               return (
                 <div
@@ -1613,9 +1677,10 @@ export default function ExamDashboard() {
                       state: {
                         questionIndex: qIndex >= 0 ? qIndex : 0,
                         source: "chapter-wise-pyq",
+                        exam: examKey,
                         subject: activeTab,
                         chapterName: activeChapter.name,
-                        chapterId: activeChapter.id,
+                        chapterId: activeChapter.name,
                       },
                     });
                   }}
@@ -1641,10 +1706,7 @@ export default function ExamDashboard() {
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          setBookmarkedQs((prev) => ({
-                            ...prev,
-                            [q.id]: !prev[q.id],
-                          }));
+                          handleToggleBookmark(q);
                         }}
                         className={`p-1.5 rounded-lg transition-colors ${isBookmarked ? "bg-blue-500/20 text-blue-500" : "bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
                       >
@@ -1678,7 +1740,7 @@ export default function ExamDashboard() {
   );
 
   const renderBookmarks = () => {
-    const bookmarkedQuestionsList = chapterQuestions.filter((q) => bookmarkedQs[q.id]);
+    const bookmarkedQuestionsList = chapterQuestions.filter((q) => bookmarkedQs[String(q.id)]);
 
     return (
       <div className="space-y-6 pb-24">
@@ -1707,7 +1769,7 @@ export default function ExamDashboard() {
         ) : (
           <div className="space-y-6">
             {bookmarkedQuestionsList.map((q, idx) => {
-              const isBookmarked = bookmarkedQs[q.id];
+              const isBookmarked = !!bookmarkedQs[String(q.id)];
 
               return (
                 <div
@@ -1719,9 +1781,10 @@ export default function ExamDashboard() {
                       state: {
                         questionIndex: qIndex >= 0 ? qIndex : 0,
                         source: "chapter-wise-pyq",
+                        exam: examKey,
                         subject: activeTab,
                         chapterName: activeChapter.name,
-                        chapterId: activeChapter.id,
+                        chapterId: activeChapter.name,
                       },
                     });
                   }}
@@ -1747,10 +1810,7 @@ export default function ExamDashboard() {
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          setBookmarkedQs((prev) => ({
-                            ...prev,
-                            [q.id]: !prev[q.id],
-                          }));
+                          handleToggleBookmark(q);
                         }}
                         className={`p-1.5 rounded-lg transition-colors ${isBookmarked ? "bg-blue-500/20 text-blue-500" : "bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
                       >
