@@ -1,4 +1,4 @@
-import { db } from "../firebase";
+import { auth, db } from "../firebase";
 import {
   collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc,
   query, where, arrayUnion, arrayRemove,
@@ -8,6 +8,7 @@ import type { ExamGroup } from "../types/schema";
 const col = () => collection(db, "examGroups");
 
 export async function listExamGroups(instituteId?: string): Promise<ExamGroup[]> {
+  if (!auth.currentUser) return [];
   const q = instituteId
     ? query(col(), where("instituteId", "==", instituteId))
     : col();
@@ -16,6 +17,7 @@ export async function listExamGroups(instituteId?: string): Promise<ExamGroup[]>
 }
 
 export async function getExamGroup(id: string): Promise<ExamGroup | null> {
+  if (!auth.currentUser) return null;
   const snap = await getDoc(doc(db, "examGroups", id));
   return snap.exists() ? ({ id: snap.id, ...(snap.data() as any) }) : null;
 }

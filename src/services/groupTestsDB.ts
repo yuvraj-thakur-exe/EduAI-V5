@@ -1,4 +1,4 @@
-import { db } from "../firebase";
+import { auth, db } from "../firebase";
 import {
   collection, doc, addDoc, getDoc, getDocs, updateDoc, deleteDoc,
   query, where, orderBy,
@@ -9,6 +9,7 @@ const testsCol = () => collection(db, "groupTests");
 const attemptsCol = () => collection(db, "groupTestAttempts");
 
 export async function getGroupTest(id: string): Promise<GroupTest | null> {
+  if (!auth.currentUser) return null;
   const snap = await getDoc(doc(db, "groupTests", id));
   return snap.exists() ? ({ id: snap.id, ...(snap.data() as any) }) : null;
 }
@@ -19,12 +20,14 @@ export async function createGroupTest(data: Omit<GroupTest, "id" | "createdAt">)
 }
 
 export async function listTestsForGroup(groupId: string): Promise<GroupTest[]> {
+  if (!auth.currentUser) return [];
   const q = query(testsCol(), where("assignedGroupIds", "array-contains", groupId), where("isPublished", "==", true));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
 }
 
 export async function listTestsByTeacher(teacherUid: string): Promise<GroupTest[]> {
+  if (!auth.currentUser) return [];
   const q = query(testsCol(), where("createdBy", "==", teacherUid), orderBy("createdAt", "desc"));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
@@ -52,12 +55,14 @@ export async function submitAttempt(data: Omit<GroupTestAttempt, "id" | "submitt
 }
 
 export async function listAttemptsForTest(testId: string): Promise<GroupTestAttempt[]> {
+  if (!auth.currentUser) return [];
   const q = query(attemptsCol(), where("testId", "==", testId), orderBy("score", "desc"));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
 }
 
 export async function listAttemptsForStudent(studentId: string): Promise<GroupTestAttempt[]> {
+  if (!auth.currentUser) return [];
   const q = query(attemptsCol(), where("studentId", "==", studentId), orderBy("submittedAt", "desc"));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
