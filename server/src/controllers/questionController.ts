@@ -174,6 +174,7 @@ export async function createQuestion(req: Request, res: Response) {
   try {
     const {
       id,
+      externalId,
       text,
       options,
       correctAnswer,
@@ -207,9 +208,15 @@ export async function createQuestion(req: Request, res: Response) {
     const normExam = normalizeExamServer(exam);
     const normDifficulty = normalizeDifficultyServer(difficulty);
 
+    const resolvedExternalId = Number.isFinite(Number(externalId))
+      ? Number(externalId)
+      : Number.isFinite(Number(id))
+        ? Number(id)
+        : undefined;
+
     const savedLocal = localStore.createQuestion({
       id: req.params?.id || id,
-      externalId: typeof id === "number" ? id : undefined,
+      externalId: resolvedExternalId,
       text,
       options: options || [],
       correctAnswer,

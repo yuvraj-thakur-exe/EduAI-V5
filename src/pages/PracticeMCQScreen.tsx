@@ -34,7 +34,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import Scratchpad from "../components/Scratchpad";
 import { useUser } from "../context/UserContext";
-import { db, handleFirestoreError } from "../firebase";
+import { db, auth, handleFirestoreError } from "../firebase";
 import { fetchUnifiedBookmarks, toggleUnifiedBookmark } from "../services/bookmarksSync";
 import { submitReportFlag } from "../services/reportsSync";
 import {
@@ -209,7 +209,7 @@ const PracticeMCQScreen = () => {
   });
 
   useEffect(() => {
-    if (!currentQuestion?.id || !user || user.uid ==="demo") {
+    if (!currentQuestion?.id || !user || user.uid === "demo" || !auth.currentUser) {
       setLoadingSolutions(false);
       return;
     }

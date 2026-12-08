@@ -6,6 +6,7 @@ import { fetchQuestionsFromSupabase } from "../lib/supabase";
 import {
   chaptersMatch,
   examsMatch,
+  normalizeChapterKey,
   normalizeDifficulty,
   normalizeExamCode,
   normalizeSubjectName,
@@ -237,6 +238,28 @@ function toNumericId(raw: unknown): number {
   return (hash >>> 0) + 100000;
 }
 
+function dedupeQuestions(list: Question[]): Question[] {
+  const seenIds = new Set<string>();
+  const seenBackendIds = new Set<string>();
+  const seenFingerprints = new Set<string>();
+  const result: Question[] = [];
+
+  for (const q of list) {
+    if (!q || !q.text) continue;
+    const idKey = String(q.id);
+    const bIdKey = q.backendId ? String(q.backendId) : "";
+    const fp = `${normalizeExamCode(q.exam)}::${normalizeSubjectName(q.subject)}::${normalizeChapterKey(q.chapter)}::${q.text.trim().toLowerCase()}`;
+    if (seenIds.has(idKey)) continue;
+    if (bIdKey && seenBackendIds.has(bIdKey)) continue;
+    if (seenFingerprints.has(fp)) continue;
+    seenIds.add(idKey);
+    if (bIdKey) seenBackendIds.add(bIdKey);
+    seenFingerprints.add(fp);
+    result.push(q);
+  }
+  return result;
+}
+
 export async function syncQuestionsFromFirestore() {
   const mergedMap = new Map<string, Question>();
 
@@ -347,7 +370,7 @@ export async function syncQuestionsFromFirestore() {
     }
   }
 
-  const finalList = Array.from(mergedMap.values());
+  const finalList = dedupeQuestions(Array.from(mergedMap.values()));
   if (finalList.length > 0) {
     localStorage.setItem("custom_questions", JSON.stringify(finalList));
     notifyQuestionBankChanged();
@@ -359,14 +382,8 @@ export function getQuestionsForChapter(subject: string, chapter: string, examFil
     (q) => q.status !== "pending" && q.status !== "rejected"
   );
 
-  // Deduplicate by id
-  const uniqueMap = new Map<string, Question>();
-  for (const q of pool) {
-    if (!uniqueMap.has(String(q.id))) {
-      uniqueMap.set(String(q.id), q);
-    }
-  }
-  const uniquePool = Array.from(uniqueMap.values());
+  // Deduplicate cleanly by id, backendId, and normalized question content
+  const uniquePool = dedupeQuestions(pool);
 
   // 1a. Exact (exam + subject + chapter) match
   const exactExamChapterMatches = uniquePool.filter(

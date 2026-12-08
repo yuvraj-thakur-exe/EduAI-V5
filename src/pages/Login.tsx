@@ -11,6 +11,8 @@ import {
   AlertCircle,
   CheckCircle2,
   ShieldCheck,
+  GraduationCap,
+  Users,
 } from "lucide-react";
 import { useUser } from "../context/UserContext";
 import { normalizeRole, ROLE_HOME } from "../utils/roles";
@@ -334,6 +336,15 @@ const Login = () => {
               <span>Guest Student</span>
             </button>
             <button
+              onClick={() => handleGuestLogin("teacher")}
+              type="button"
+              disabled={loading}
+              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-emerald-500/50 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold text-xs transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+            >
+              <GraduationCap size={14} />
+              <span>Teacher Portal</span>
+            </button>
+            <button
               onClick={() => handleGuestLogin("admin")}
               type="button"
               disabled={loading}
@@ -341,6 +352,15 @@ const Login = () => {
             >
               <ShieldCheck size={14} />
               <span>Admin Portal</span>
+            </button>
+            <button
+              onClick={() => handleGuestLogin("parent")}
+              type="button"
+              disabled={loading}
+              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-violet-500/50 hover:border-violet-500 bg-violet-500/5 hover:bg-violet-500/10 text-violet-600 dark:text-violet-400 font-semibold text-xs transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+            >
+              <Users size={14} />
+              <span>Parent Portal</span>
             </button>
           </div>
         </div>

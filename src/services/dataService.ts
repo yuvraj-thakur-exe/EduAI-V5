@@ -168,7 +168,13 @@ export const dataService = {
     try {
       const saved = localStorage.getItem("custom_questions");
       const list: Question[] = saved ? JSON.parse(saved) : [];
-      const existingIdx = list.findIndex((item) => String(item.id) === String(id));
+      const textFp = (q.text || "").trim().toLowerCase();
+      const existingIdx = list.findIndex(
+        (item) =>
+          String(item.id) === String(id) ||
+          (normalizedQuestion.backendId && String(item.backendId || "") === String(normalizedQuestion.backendId)) ||
+          (textFp && (item.text || "").trim().toLowerCase() === textFp && subjectsMatch(item.subject, normSubject) && chaptersMatch(item.chapter, normChapter))
+      );
       if (existingIdx >= 0) {
         list[existingIdx] = { ...list[existingIdx], ...normalizedQuestion } as Question;
       } else {
